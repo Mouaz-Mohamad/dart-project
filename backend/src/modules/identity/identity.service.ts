@@ -46,6 +46,7 @@ interface LoginRow {
 
 interface SessionRow {
   session_id: string;
+  needs_activity_touch: boolean;
   family_id: string;
   token_hash: string;
   csrf_token_hash: string;
@@ -191,6 +192,9 @@ function parsePrivateRepresentativeImage(value: string): {
 }
 
 export class IdentityService {
+  // Session validity is deliberately never cached. Only permissions behind a
+  // freshly validated user/session version may reuse this bounded projection.
+  private readonly sessionPermissionCache = new Map<string, { until: number; value: Promise<string[]> }>();
   public constructor(
     private readonly pool: Pool,
     private readonly config: Pick<
@@ -1760,6 +1764,7 @@ export class IdentityService {
     const result = await this.pool.query<SessionRow>(
       `SELECT
         sessions.id AS session_id, sessions.family_id, sessions.token_hash,
+        (sessions.last_seen_at < now() - interval '5 minutes') AS needs_activity_touch,
         sessions.csrf_token_hash, sessions.expires_at, sessions.revoked_at,
         sessions.replaced_by_session_id, sessions.user_session_version,
         sessions.mfa_verified_at, users.id, users.account_type, users.email,
@@ -1787,8 +1792,30 @@ export class IdentityService {
       }
       return null;
     }
-    await this.pool.query("UPDATE sessions SET last_seen_at = now() WHERE id = $1", [sessionId]);
-    return this.toAuthenticatedAccount(row, await this.permissionsForUser(row.id));
+    if (row.needs_activity_touch) {
+      await this.pool.query(
+        "UPDATE sessions SET last_seen_at = now() WHERE id = $1 AND last_seen_at < now() - interval '5 minutes'",
+        [sessionId],
+      );
+    }
+    return this.toAuthenticatedAccount(row, await this.permissionsForSession(row));
+  }
+
+  private async permissionsForSession(row: SessionRow): Promise<string[]> {
+    const key = `${row.id}:${row.session_version}`;
+    const cached = this.sessionPermissionCache.get(key);
+    if (cached && cached.until > Date.now()) return [...await cached.value];
+    for (const [existingKey, entry] of this.sessionPermissionCache) {
+      if (entry.until <= Date.now()) this.sessionPermissionCache.delete(existingKey);
+    }
+    if (this.sessionPermissionCache.size >= 1000) this.sessionPermissionCache.delete(this.sessionPermissionCache.keys().next().value!);
+    const entry = { until: Date.now() + 30000, value: this.permissionsForUser(row.id) };
+    this.sessionPermissionCache.set(key, entry);
+    try { return [...await entry.value]; }
+    catch (error) {
+      if (this.sessionPermissionCache.get(key) === entry) this.sessionPermissionCache.delete(key);
+      throw error;
+    }
   }
 
   // Renew the same customer session so simultaneous pages do not revoke each other.
