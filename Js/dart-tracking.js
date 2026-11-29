@@ -9,14 +9,17 @@
 
   const maps = new Map();
   const liveTrips = new Map();
-  const LIVE_LOCATION_POLL_MS = 1000;
-  const SNAPSHOT_REFRESH_MS = 3000;
+  const LIVE_LOCATION_POLL_MS = 5000;
+  const IDLE_LOCATION_POLL_MS = 30000;
+  const SNAPSHOT_REFRESH_MS = 60000;
   const ROAD_ROUTE_REFRESH_MS = 6000;
   let lastViewSignature = "";
   let lastLiveTripSignature = "";
   let liveRefreshBusy = false;
   let snapshotRefreshBusy = false;
   let liveTrackingUnsupported = false;
+  let pollTimer = null, pollRunning = false, lastSnapshotAt = 0;
+  let failureCount = 0, retryAt = 0, sessionUnavailable = false, pageActive = true;
   const read = (key, fallback = []) => window.DartState?.read?.(key, fallback) ?? fallback;
   const money = (value) => `${window.DartState.formatMoney(value)} EGP`;
   const orderTotal = (order) => Number.isFinite(Number(order?.finalAmount))
@@ -726,15 +729,17 @@
   }
 
   async function refreshServerTracking() {
-    if (document.hidden || snapshotRefreshBusy) return;
+    if (!canRefresh() || snapshotRefreshBusy || Date.now() < retryAt) return;
     if (!window.DartPlatform?.currentUser?.() || !window.DartPlatform?.hydrateCustomerCommerce) {
       syncTrackingView();
       return;
     }
     snapshotRefreshBusy = true;
     try {
-      await window.DartPlatform.hydrateCustomerCommerce();
+      await window.DartPlatform.hydrateCustomerCommerce({ pollRevision: lastLiveTripSignature, pollMaxAgeMs: 55000 });
+      lastSnapshotAt = Date.now();
     } catch (error) {
+      deferAfterError(error);
       if (error.status !== 401) console.warn("Dart tracking refresh failed", error);
     } finally {
       snapshotRefreshBusy = false;
@@ -744,7 +749,7 @@
 
   async function refreshLiveTracking() {
     if (
-      document.hidden ||
+      !canRefresh() || Date.now() < retryAt ||
       liveRefreshBusy ||
       liveTrackingUnsupported ||
       !window.DartPlatform?.currentUser?.() ||
@@ -753,7 +758,10 @@
 
     liveRefreshBusy = true;
     try {
-      const payload = await window.DartApi.request("/api/v1/me/tracking/live");
+      const userId = window.DartPlatform.currentUser().id;
+      const payload = await window.DartApi.request("/api/v1/me/tracking/live", { pollRevision: "live", pollMaxAgeMs: 4500 });
+      if (window.DartPlatform.currentUser()?.id !== userId) return;
+      failureCount = 0;
       const next = new Map();
       const signatureRows = [];
 
@@ -785,23 +793,139 @@
       const liveSignature = JSON.stringify(signatureRows.sort((a, b) =>
         String(a[0]).localeCompare(String(b[0]))
       ));
-      if (lastLiveTripSignature && liveSignature !== lastLiveTripSignature) {
-        void refreshServerTracking();
-      }
+      const changed = lastLiveTripSignature && liveSignature !== lastLiveTripSignature;
       lastLiveTripSignature = liveSignature;
+      if (changed) await refreshServerTracking();
     } catch (error) {
       if (error.status === 404) {
         liveTrackingUnsupported = true;
       } else if (error.status !== 401) {
+        deferAfterError(error);
         console.warn("Dart live tracking refresh failed", error);
-      }
+      } else sessionUnavailable = true;
     } finally {
       liveRefreshBusy = false;
     }
   }
 
+  const trackingReads = new Map(), trackingPending = new Map();
+  let trackingChannel = null, trackingScope = "", trackingEpoch = 0;
+  function resetTrackingReads() {
+    trackingEpoch += 1;
+    trackingChannel?.close(); trackingChannel = null; trackingScope = "";
+    trackingReads.clear(); trackingPending.clear();
+  }
+  function rememberTrackingRead(key, entry) {
+    if (!entry || !Number.isFinite(entry.at) || entry.at > Date.now() || Date.now() - entry.at > 60000) return;
+    trackingReads.delete(key); trackingReads.set(key, entry);
+    while (trackingReads.size > 4) trackingReads.delete(trackingReads.keys().next().value);
+  }
+  async function shareRead(path, pollRevision, pollMaxAgeMs, loadNetwork) {
+    const customerId = window.DartPlatform?.currentUser?.()?.id;
+    if (!customerId || !["/api/v1/me/commerce", "/api/v1/me/tracking/live"].includes(path)) return loadNetwork();
+    const apiBase = window.DartApi?.baseUrl || location.origin;
+    const scope = `${apiBase}:${customerId}`;
+    if (trackingScope !== scope) {
+      resetTrackingReads(); trackingScope = scope;
+      if (typeof window.BroadcastChannel === "function") {
+        try {
+          trackingChannel = new window.BroadcastChannel(`dart-tracking:${scope}`);
+          trackingChannel.onmessage = ({ data }) => {
+            if (data?.type === "result" && typeof data.key === "string") rememberTrackingRead(data.key, data.entry);
+            if (data?.type === "read" && trackingReads.has(data.key)) {
+              trackingChannel.postMessage({ type: "result", key: data.key, entry: trackingReads.get(data.key) });
+            }
+          };
+        } catch { trackingChannel = null; }
+      }
+    }
+    const epoch = trackingEpoch, key = `${path}:${String(pollRevision)}`;
+    const maxAge = Math.min(55000, Math.max(0, Number(pollMaxAgeMs) || 0));
+    const cached = () => {
+      const entry = trackingReads.get(key);
+      return epoch === trackingEpoch && entry && Date.now() - entry.at < maxAge ? entry : null;
+    };
+    if (cached()) return cached().payload;
+    if (trackingPending.has(key)) return trackingPending.get(key);
+    const load = async () => {
+      if (epoch !== trackingEpoch || window.DartPlatform?.currentUser?.()?.id !== customerId) throw Object.assign(new Error("Session changed"), { status: 401 });
+      if (cached()) return cached().payload;
+      const payload = await loadNetwork();
+      if (epoch === trackingEpoch) {
+        const entry = { at: Date.now(), payload };
+        rememberTrackingRead(key, entry);
+        trackingChannel?.postMessage({ type: "result", key, entry });
+        // Deliver the result before another tab obtains the same read lock.
+        if (trackingChannel) await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      return payload;
+    };
+    const task = (async () => {
+      if (trackingChannel) {
+        trackingChannel.postMessage({ type: "read", key });
+        await new Promise(resolve => setTimeout(resolve, 40));
+      }
+      const locks = window.navigator?.locks;
+      return locks && trackingChannel ? locks.request(`dart-tracking:${scope}:${path}`, load) : load();
+    })();
+    trackingPending.set(key, task);
+    try { return await task; }
+    finally { if (trackingPending.get(key) === task) trackingPending.delete(key); }
+  }
+
+
+  function canRefresh() {
+    return pageActive && !document.hidden && window.navigator?.onLine !== false && !sessionUnavailable &&
+      window.DartBackgroundPolicy?.allows?.() !== false;
+  }
+
+  function deferAfterError(error) {
+    if (error.status === 401) { sessionUnavailable = true; return; }
+    failureCount += 1;
+    retryAt = Date.now() + Math.max(Number(error.retryAfterMs) || 0, Math.min(120000, 5000 * 2 ** Math.min(failureCount, 5)));
+  }
+
+  function hasActiveTrips() {
+    return currentOrders().length > 0 || currentReturns().some(row => !["Completed", "Rejected"].includes(row.status));
+  }
+
+  function liveDelay() {
+    const delivering = [...liveTrips.values(), ...currentOrders(), ...currentReturns()].some(row =>
+      ["Representative On The Way", "Pickup On The Way"].includes(row.status));
+    return liveTrackingUnsupported ? SNAPSHOT_REFRESH_MS : delivering ? LIVE_LOCATION_POLL_MS : IDLE_LOCATION_POLL_MS;
+  }
+
+  function stopPolling() { clearTimeout(pollTimer); pollTimer = null; }
+
+  async function pollTracking() {
+    stopPolling();
+    if (pollRunning || !canRefresh() || !window.DartPlatform?.currentUser?.()) return;
+    pollRunning = true;
+    try {
+      if (!lastSnapshotAt || Date.now() - lastSnapshotAt >= SNAPSHOT_REFRESH_MS) await refreshServerTracking();
+      if (hasActiveTrips()) await refreshLiveTracking();
+    } finally {
+      pollRunning = false;
+      if (canRefresh() && (hasActiveTrips() || !lastSnapshotAt)) {
+        pollTimer = setTimeout(pollTracking, Math.max(liveDelay(), retryAt - Date.now()));
+      }
+    }
+  }
+
+  function resumePolling() {
+    if (!canRefresh()) {
+      stopPolling();
+      // Check only the local clock during quiet hours, without contacting API/DB.
+      if (pageActive && !document.hidden && window.navigator?.onLine !== false && !sessionUnavailable &&
+          window.DartBackgroundPolicy?.allows?.() === false) pollTimer = setTimeout(resumePolling, 60000);
+      return;
+    }
+    void pollTracking();
+  }
+
   window.DartTracking = {
     render,
+    shareRead,
     refreshServerTracking,
     refreshLiveTracking,
     currentOrder,
@@ -813,27 +937,30 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     render();
-    void refreshServerTracking();
-    void refreshLiveTracking();
+    resumePolling();
   });
   window.addEventListener("storage", (event) => {
     if (["dart_orders", "dart_returns"].includes(event.key)) syncTrackingView();
   });
   window.addEventListener("dart:data-changed", (event) => {
-    if (["dart_orders", "dart_returns"].includes(event.detail?.key)) syncTrackingView();
-  });
-  window.addEventListener("focus", () => {
-    void refreshServerTracking();
-    void refreshLiveTracking();
-  });
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
-      void refreshServerTracking();
-      void refreshLiveTracking();
+    if (["dart_orders", "dart_returns"].includes(event.detail?.key)) {
+      syncTrackingView();
+      if (!pollRunning && !pollTimer) resumePolling();
     }
   });
-  setInterval(() => { if (window.DartBackgroundPolicy?.allows?.() !== false) void refreshLiveTracking(); }, LIVE_LOCATION_POLL_MS);
-  setInterval(() => { if (window.DartBackgroundPolicy?.allows?.() !== false) void refreshServerTracking(); }, SNAPSHOT_REFRESH_MS);
+  window.addEventListener("dart:customer-session-changed", () => {
+    resetTrackingReads();
+    liveTrips.clear(); lastLiveTripSignature = ""; lastSnapshotAt = 0;
+    retryAt = 0; failureCount = 0; sessionUnavailable = false; liveTrackingUnsupported = false;
+    resumePolling();
+  });
+  window.addEventListener("focus", resumePolling);
+  window.addEventListener("online", resumePolling);
+  window.addEventListener("offline", stopPolling);
+  window.addEventListener("pagehide", () => { pageActive = false; stopPolling(); });
+  window.addEventListener("pageshow", () => { pageActive = true; resumePolling(); });
+  window.addEventListener("dart:site-settings-changed", resumePolling);
+  document.addEventListener("visibilitychange", resumePolling);
 
 })();
 

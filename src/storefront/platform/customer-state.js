@@ -45,7 +45,7 @@
     return apiUserCache;
   }
 
-  async function hydrateCustomerCommerce() {
+  async function hydrateCustomerCommerce(pollOptions = {}) {
     if (!API_BASE || !apiUserCache) return null;
     if (customerCommercePromise) return customerCommercePromise;
     const generation = customerCommerceGeneration;
@@ -53,7 +53,7 @@
     customerCommerceStatus = "loading";
     if (typeof renderProfile === "function") renderProfile();
     const task = (async () => {
-      const payload = await apiRequest("/api/v1/me/commerce");
+      const payload = await apiRequest("/api/v1/me/commerce", pollOptions);
       if (
         generation !== customerCommerceGeneration ||
         !apiUserCache ||

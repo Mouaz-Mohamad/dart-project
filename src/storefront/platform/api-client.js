@@ -1,6 +1,6 @@
   let csrfMemory = "";
 
-  async function apiRequest(path, options = {}) {
+  async function sendApiRequest(path, options = {}) {
     if (!API_BASE)
       throw Object.assign(new Error("API_NOT_CONFIGURED"), {
         code: "API_NOT_CONFIGURED",
@@ -40,8 +40,22 @@
         payload,
         code: payload?.error?.code,
         details: payload?.error?.details,
+        retryAfterMs: retryAfterMilliseconds(response.headers?.get?.("Retry-After")),
       },
       );
     return payload;
   }
 
+  function retryAfterMilliseconds(value) {
+    if (!value) return 0;
+    const seconds = Number(value);
+    return Math.max(0, Number.isFinite(seconds) ? seconds * 1000 : Date.parse(value) - Date.now()) || 0;
+  }
+
+  async function apiRequest(path, options = {}) {
+    const { pollRevision, pollMaxAgeMs, ...requestOptions } = options;
+    const load = () => sendApiRequest(path, requestOptions);
+    return pollRevision !== undefined && window.DartTracking?.shareRead &&
+      String(options.method || "GET").toUpperCase() === "GET"
+      ? window.DartTracking.shareRead(path, pollRevision, pollMaxAgeMs, load) : load();
+  }

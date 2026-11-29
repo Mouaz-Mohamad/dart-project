@@ -1,4 +1,4 @@
-/* Generated from src/runtime-layout.json; edit its listed sources. source-sha256:859c09795e8e94a129e71aec08c19eac4c8a4ea8074f7e098a9279ebc7fab69d */
+/* Generated from src/runtime-layout.json; edit its listed sources. source-sha256:da727fddb66ba59c8f4bf5e57403f572ef712109190d4b4582428b8b8b71617b */
 (function () {
   "use strict";
 
@@ -499,7 +499,7 @@
 
   let csrfMemory = "";
 
-  async function apiRequest(path, options = {}) {
+  async function sendApiRequest(path, options = {}) {
     if (!API_BASE)
       throw Object.assign(new Error("API_NOT_CONFIGURED"), {
         code: "API_NOT_CONFIGURED",
@@ -539,11 +539,25 @@
         payload,
         code: payload?.error?.code,
         details: payload?.error?.details,
+        retryAfterMs: retryAfterMilliseconds(response.headers?.get?.("Retry-After")),
       },
       );
     return payload;
   }
 
+  function retryAfterMilliseconds(value) {
+    if (!value) return 0;
+    const seconds = Number(value);
+    return Math.max(0, Number.isFinite(seconds) ? seconds * 1000 : Date.parse(value) - Date.now()) || 0;
+  }
+
+  async function apiRequest(path, options = {}) {
+    const { pollRevision, pollMaxAgeMs, ...requestOptions } = options;
+    const load = () => sendApiRequest(path, requestOptions);
+    return pollRevision !== undefined && window.DartTracking?.shareRead &&
+      String(options.method || "GET").toUpperCase() === "GET"
+      ? window.DartTracking.shareRead(path, pollRevision, pollMaxAgeMs, load) : load();
+  }
   function waitingEntries() {
     return waitingEntriesCache.map((entry) => ({ ...entry }));
   }
@@ -822,7 +836,7 @@
     return apiUserCache;
   }
 
-  async function hydrateCustomerCommerce() {
+  async function hydrateCustomerCommerce(pollOptions = {}) {
     if (!API_BASE || !apiUserCache) return null;
     if (customerCommercePromise) return customerCommercePromise;
     const generation = customerCommerceGeneration;
@@ -830,7 +844,7 @@
     customerCommerceStatus = "loading";
     if (typeof renderProfile === "function") renderProfile();
     const task = (async () => {
-      const payload = await apiRequest("/api/v1/me/commerce");
+      const payload = await apiRequest("/api/v1/me/commerce", pollOptions);
       if (
         generation !== customerCommerceGeneration ||
         !apiUserCache ||

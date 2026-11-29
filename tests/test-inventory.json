@@ -13,6 +13,7 @@
     "catalog-pagination-runtime.cjs",
     "direct-changes-runtime.cjs",
     "tracking-shipment-runtime.cjs",
+    "tracking-polling-runtime.cjs",
     "address-unit.js",
     "auth-contract.js",
     "cache-revalidation-contract.cjs",

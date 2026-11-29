@@ -111,6 +111,7 @@ jobs:
           node tests/order-dispatch-runtime.cjs
           node tests/auth-contract.js
           node tests/tracking-shipment-runtime.cjs
+          node tests/tracking-polling-runtime.cjs
           node tests/manual-checkout-contract.cjs
           node tests/rep-google-contract.cjs
           node tests/direct-changes-runtime.cjs
