@@ -18,7 +18,7 @@ function application(options: { permissions?: string[]; mfaSatisfied?: boolean; 
     sessionFamilyId: randomUUID(), csrfTokenHash: hashCsrfToken(csrf, config.authPepper),
     mfaRequired: true, mfaSatisfied: options.mfaSatisfied ?? true, permissions: options.permissions ?? ["catalog.read", "catalog.edit"] };
   const identity = { authenticate: vi.fn().mockResolvedValue(account) } as unknown as IdentityService;
-  const service = { version: vi.fn().mockResolvedValue(1), publicCatalog: vi.fn().mockResolvedValue({ version: 1, models: [], stock: {} }),
+  const service = { version: vi.fn().mockResolvedValue({ version: 1, reservationsDue: false }), publicCatalog: vi.fn().mockResolvedValue({ version: 1, models: [], stock: {} }),
     adminState: vi.fn().mockResolvedValue({ version: 1, models: [], items: [] }),
     replaceState: vi.fn().mockResolvedValue({ version: 2, models: [], items: [] }) };
   const app = createApp(config, { identityService: identity, catalogService: service as unknown as CatalogService,
@@ -28,19 +28,32 @@ function application(options: { permissions?: string[]; mfaSatisfied?: boolean; 
 const body = { expectedVersion: 1, models: [], items: [{ id: "I-1", modelId: "M-1" }], recordVersions: { models: {}, items: { "I-1": 1 } } };
 
 describe("catalogue scale HTTP boundaries", () => {
+  it("caches matching version URLs and rejects mismatched or malformed versions without caching them", async () => {
+    const { app, service } = application();
+    const matching = await request(app).get("/api/v1/catalog").query({ page: 1, limit: 100, v: 1 });
+    expect(matching.status).toBe(200);
+    expect(matching.headers["vercel-cdn-cache-control"]).toBe("public, s-maxage=60");
+    const conflict = await request(app).get("/api/v1/catalog").query({ v: 2 });
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.error).toMatchObject({ code: "CATALOG_SNAPSHOT_CHANGED", details: { currentVersion: 1 } });
+    expect(conflict.headers["cache-control"]).toBe("no-store");
+    service.publicCatalog.mockClear();
+    expect((await request(app).get("/api/v1/catalog?v=invalid")).status).toBe(422);
+    expect(service.publicCatalog).not.toHaveBeenCalled();
+  });
   it("preserves the legacy response and forwards explicit bounded paging", async () => {
     const { app, service } = application();
     expect((await request(app).get("/api/v1/catalog")).status).toBe(200);
     expect(service.publicCatalog).toHaveBeenLastCalledWith(undefined);
     const version = await request(app).get("/api/v1/catalog/version");
     expect(version.status).toBe(200);
-    expect(version.body).toEqual({ version: 1 });
+    expect(version.body).toEqual({ version: 1, reservationsDue: false });
     expect(version.headers["cache-control"]).toBe("public, max-age=0, must-revalidate");
-    expect(version.headers["vercel-cdn-cache-control"]).toBe("public, s-maxage=3, stale-while-revalidate=3");
+    expect(version.headers["vercel-cdn-cache-control"]).toBe("public, s-maxage=15");
     expect(service.version).toHaveBeenCalledTimes(1);
     const response = await request(app).get("/api/v1/catalog").query({ page: 2, limit: 50, q: " shirt ", sort: "price-low" });
     expect(response.status).toBe(200); expect(response.headers["cache-control"]).toBe("public, max-age=0, must-revalidate");
-    expect(response.headers["vercel-cdn-cache-control"]).toBe("public, s-maxage=3, stale-while-revalidate=3");
+    expect(response.headers["vercel-cdn-cache-control"]).toBe("public, s-maxage=15");
     expect(service.publicCatalog).toHaveBeenLastCalledWith({ page: 2, limit: 50, q: "shirt", sort: "price-low" });
   });
   it("revalidates cached public bytes against current stock and transfers only changes", async () => {
@@ -52,7 +65,7 @@ describe("catalogue scale HTTP boundaries", () => {
     expect(unchanged.status).toBe(304);
     expect(unchanged.text).toBe("");
     expect(unchanged.headers["cache-control"]).toContain("must-revalidate");
-    expect(unchanged.headers["vercel-cdn-cache-control"]).toContain("s-maxage=3");
+    expect(unchanged.headers["vercel-cdn-cache-control"]).toContain("s-maxage=15");
     expect(service.publicCatalog).toHaveBeenCalledTimes(2);
     // Stock can change independently of a model edit: validate the whole public
     // representation, rather than trusting a version-only conditional response.

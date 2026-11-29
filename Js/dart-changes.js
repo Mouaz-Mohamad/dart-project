@@ -3,6 +3,7 @@
   "use strict";
   if (window.DartChanges || typeof window.EventSource !== "function") return;
   const admin = /\/Eye\//i.test(location.pathname);
+  if (!admin) { window.DartChanges = Object.freeze({ active: false }); return; }
   const base = String(window.DART_API_BASE_URL || location.origin).replace(/\/$/, "");
   let source = null, retryTimer = 0, startupTimer = 0, active = false, epoch = 0, backoff = 1000;
   let capability = null;

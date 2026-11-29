@@ -110,6 +110,7 @@
       const error = new Error(payload?.error?.message || "Catalogue request failed");
       error.status = response.status;
       error.code = payload?.error?.code;
+      error.details = payload?.error?.details;
       throw error;
     }
     return payload;
@@ -183,7 +184,7 @@
     }
   };
 
-  async function publicCatalogSnapshot(session) {
+  async function publicCatalogSnapshot(session, requestedVersion = 0) {
     const limit = 100;
     const invalid = () => Object.assign(new Error("Catalogue pages could not be verified. Please retry."), { code: "CATALOG_PAGE_INVALID" });
     // Keep the current complete projection until every bounded page is verified.
@@ -193,7 +194,14 @@
       const models = [], stock = Object.create(null), seen = new Set();
       for (let page = 1; page <= 10000; page++) {
         if (session !== sessionEpoch) return null;
-        const state = await api(`/api/v1/catalog?page=${page}&limit=${limit}`);
+        let state;
+        try {
+          state = await api(`/api/v1/catalog?page=${page}&limit=${limit}${requestedVersion ? `&v=${requestedVersion}` : ""}`);
+        } catch (error) {
+          if (error.code !== "CATALOG_SNAPSHOT_CHANGED" || !Number.isSafeInteger(error.details?.currentVersion)) throw error;
+          requestedVersion = error.details.currentVersion;
+          break;
+        }
         if (session !== sessionEpoch) return null;
         // Compatibility with an older API during an independent deployment.
         if (page === 1 && !state.pagination) return state;
@@ -215,7 +223,7 @@
     throw Object.assign(new Error("Catalogue changed while loading. Please retry."), { code: "CATALOG_CHANGED_DURING_READ" });
   }
 
-  async function hydrateCatalog(_force = false) {
+  async function hydrateCatalog(_force = false, requestedVersion = 0) {
     if (!API_BASE) throw new Error("Catalogue API is not configured.");
     if (IS_ADMIN && (!canReadAdmin() || adminReadDenied)) return;
     const revision = catalogRevision;
@@ -234,7 +242,7 @@
       cacheWrite("dart_items", state.items || []);
       remoteStock = null;
     } else {
-      const state = await publicCatalogSnapshot(session);
+      const state = await publicCatalogSnapshot(session, requestedVersion);
       if (!state) return;
       const version = Number(state.version || 1);
       if (session !== sessionEpoch || version < serverVersion) return;
@@ -258,7 +266,7 @@
         refreshAgain = false;
         const payload = await api("/api/v1/catalog/version");
         if (session !== sessionEpoch) return;
-        if (!catalogDirty && Number(payload.version || 0) > serverVersion) await hydrateCatalog();
+        if (!catalogDirty && (payload.reservationsDue || Number(payload.version || 0) > serverVersion)) await hydrateCatalog(false, payload.reservationsDue ? 0 : Number(payload.version));
       } while (refreshAgain && session === sessionEpoch);
     })();
     refreshPromise = promise;
@@ -639,7 +647,7 @@
   let versionCheckAgain = false;
 
   async function checkForServerChanges() {
-    if (!API_BASE || document.hidden) return;
+    if (!API_BASE || document.hidden || window.navigator?.onLine === false) return;
     if (versionCheckBusy) { versionCheckAgain = true; return; }
     if (IS_ADMIN && (!canReadAdmin() || adminReadDenied)) return;
     versionCheckBusy = true;
@@ -660,8 +668,8 @@
       const payload = await api("/api/v1/catalog/version");
       if (session !== sessionEpoch) return;
       const remoteVersion = Number(payload.version || 0);
-      if (remoteVersion && (!serverVersion || remoteVersion !== serverVersion)) {
-        await hydrateCatalog(true);
+      if (remoteVersion && (payload.reservationsDue || !serverVersion || remoteVersion !== serverVersion)) {
+        await hydrateCatalog(true, payload.reservationsDue ? 0 : remoteVersion);
       }
     } catch (error) {
       if (session === sessionEpoch && IS_ADMIN && [401, 403].includes(error.status)) adminReadDenied = true;
@@ -676,13 +684,13 @@
 
   function startLiveRefresh() {
     clearInterval(versionPollTimer);
-    if (typeof window.EventSource === "function" && !window.DartChanges && !document.querySelector('script[data-dart-changes]')) {
+    if (IS_ADMIN && typeof window.EventSource === "function" && !window.DartChanges && !document.querySelector('script[data-dart-changes]')) {
       const script = document.createElement("script");
       script.src = new URL("/Js/dart-changes.js", location.origin).href;
       script.dataset.dartChanges = "true";
       document.head.append(script);
     }
-    const intervalMs = IS_ADMIN ? 3000 : 20000;
+    const intervalMs = IS_ADMIN ? 3000 : 30000;
     versionPollTimer = window.setInterval(() => {
       if (window.DartBackgroundPolicy?.allows?.() !== false && !document.hidden && (!window.DartChanges?.active || catalogDirty)) void checkForServerChanges();
     }, intervalMs);

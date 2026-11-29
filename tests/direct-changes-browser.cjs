@@ -7,7 +7,7 @@ const server = http.createServer((req, res) => {
     probes++; res.setHeader("Content-Type", "application/json");
     return res.end(JSON.stringify({ capabilities: supported ? ["direct-updates-v1"] : [] }));
   }
-  if (req.url === "/api/v1/catalog/changes") {
+  if (req.url === "/api/v1/admin/changes") {
     if (limited) {
       opened++; res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
       return res.end('event: unavailable\ndata: {"retryMs":60000}\n\n');
@@ -20,7 +20,7 @@ const server = http.createServer((req, res) => {
     res.setHeader("Content-Type", "text/javascript"); return res.end(fs.readFileSync("Js/dart-changes.js"));
   }
   res.setHeader("Content-Type", "text/html");
-  res.end('<!doctype html><title>Direct updates test</title><script>window.changes=[];addEventListener("dart:server-change",e=>changes.push(e.detail))</script><script src="/Js/dart-changes.js"></script>');
+  res.end('<!doctype html><title>Direct updates test</title><script>window.DartAdminHydration={ready:true};window.changes=[];addEventListener("dart:server-change",e=>changes.push(e.detail))</script><script src="/Js/dart-changes.js"></script>');
 });
 (async () => {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -29,7 +29,7 @@ const server = http.createServer((req, res) => {
     const page = await browser.newPage(); const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     const origin = `http://127.0.0.1:${server.address().port}`;
-    await page.goto(origin); await page.waitForFunction(() => window.DartChanges.active);
+    await page.goto(origin + "/Eye/test"); await page.waitForFunction(() => window.DartChanges.active);
     assert.equal(opened, 1); assert.equal(probes, 1);
     for (const res of streams) res.write('event: change\ndata: {"scope":"version","name":"catalog_inventory","version":7}\n\n');
     await page.waitForFunction(() => changes.some(signal => signal.version === 7));
@@ -49,7 +49,7 @@ const server = http.createServer((req, res) => {
     await page.close(); supported = false;
     for (let attempt = 0; attempt < 100 && streams.size; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(streams.size, 0, "closing the supported tab releases its stream before testing the older API");
-    const fallback = await browser.newPage(); await fallback.goto(origin);
+    const fallback = await browser.newPage(); await fallback.goto(origin + "/Eye/test");
     await fallback.waitForLoadState("networkidle");
     assert.equal(await fallback.evaluate(() => window.DartChanges.active), false);
     assert.equal(opened, 3, "an older/disabled API never opens an incompatible event source");
@@ -65,8 +65,8 @@ const server = http.createServer((req, res) => {
       };
     });
     saturated.on('console', message => { if (message.type() === 'error') capacityErrors.push(message.text()); });
-    const capacityResponse = saturated.waitForResponse(response => response.url().endsWith('/api/v1/catalog/changes'));
-    await saturated.goto(origin); await capacityResponse;
+    const capacityResponse = saturated.waitForResponse(response => response.url().endsWith('/api/v1/admin/changes'));
+    await saturated.goto(origin + "/Eye/test"); await capacityResponse;
     // An EventSource response is a stream: loadingFinished is not portable
     // across Chromium versions. Wait for the actual protocol event instead.
     await saturated.waitForFunction(() => window.capacityUnavailable === true);

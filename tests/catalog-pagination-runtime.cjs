@@ -21,9 +21,10 @@ async function fixture(file) {
     fetch: async (url, options) => {
       const parsed = new URL(url); requests.push(parsed);
       assert.equal(options.method, "GET");
-      assert.equal(parsed.searchParams.get("limit"), "100", "every catalog request must be bounded");
-      const value = await responder(Number(parsed.searchParams.get("page")));
-      return { ok: true, json: async () => value };
+      const versionProbe = parsed.pathname.endsWith("/version");
+      if (!versionProbe) assert.equal(parsed.searchParams.get("limit"), "100", "every catalog request must be bounded");
+      const value = await responder(versionProbe ? "version" : Number(parsed.searchParams.get("page")), parsed);
+      return { ok: !value.error, status: value.error ? 409 : 200, json: async () => value };
     } }, { filename: file });
   await tick();
   return { catalog: window.DartCatalog, memory, writes, requests,
@@ -102,9 +103,21 @@ async function verify(file) {
   f.respond(async () => ({ version: 7, models: [model("legacy")], stock: {} }));
   await f.catalog.hydrate(); assert.equal(f.requests.length, 1, "older deployed APIs remain compatible");
 
-  f.respond(async page => page === 2 ? new Promise(resolve => { release = () => resolve(chunk(page, 8, 101)); }) : chunk(page, 8, 101));
+  f.respond(async page => page === "version" ? { version: 7, reservationsDue: true } : chunk(page, 8, 0));
+  await f.catalog.refreshChanged();
+  assert.equal(f.catalog.serverVersion(), 8, "expiry refreshes even when the stored version has not changed yet");
+  let conflict = true;
+  f.respond(async (page, url) => {
+    if (page === "version") return { version: 9 };
+    if (conflict) { conflict = false; return { error: { code: "CATALOG_SNAPSHOT_CHANGED", details: { currentVersion: 10 } } }; }
+    assert.equal(url.searchParams.get("v"), "10"); return chunk(page, 10, 0);
+  });
+  await f.catalog.refreshChanged();
+  assert.equal(f.catalog.serverVersion(), 10, "a version race retries the actual current snapshot URL");
+
+  f.respond(async page => page === 2 ? new Promise(resolve => { release = () => resolve(chunk(page, 11, 101)); }) : chunk(page, 11, 101));
   const older = f.catalog.hydrate(); await tick();
-  f.respond(async () => ({ version: 9, models: [model("newer")], stock: {} }));
+  f.respond(async () => ({ version: 12, models: [model("newer")], stock: {} }));
   await f.catalog.hydrate(); release(); await older;
   assert.equal(f.catalog.models()[0].modelId, "Mnewer", "a slower complete snapshot cannot overwrite an acknowledged newer version");
 }

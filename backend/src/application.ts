@@ -117,7 +117,7 @@ const createHelmetMiddleware = helmet as unknown as () => RequestHandler;
 // Only these anonymous read-only paths avoid a write to PostgreSQL per view.
 // Never whitelist account, checkout, admin, reservations, or mutation endpoints.
 const PUBLIC_READ_LIMIT_PATHS = new Set([
-  "/api/v1/catalog", "/api/v1/catalog/version", "/api/v1/site-settings",
+  "/api/v1/catalog", "/api/v1/catalog/version", "/api/v1/catalog/changes", "/api/v1/site-settings",
   "/api/v1/sets", "/api/v1/sets/settings", "/api/v1/reviews",
 ]);
 

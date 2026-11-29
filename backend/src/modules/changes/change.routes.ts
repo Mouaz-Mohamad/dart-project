@@ -92,7 +92,11 @@ export function createChangeRouter(feed: ChangeFeed, identity: IdentityService, 
       expiry = setTimeout(close, timing.lifetimeMs);
     } catch { close(); }
   };
-  router.get("/catalog/changes", stream(false));
+  // Old public clients receive a short fallback frame, never a DB listener.
+  router.get("/catalog/changes", (_request, response) => {
+    response.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+    response.end('event: unavailable\ndata: {"retryMs":60000}\n\n');
+  });
   router.get("/admin/changes", ...gates, stream(true));
   return router;
 }

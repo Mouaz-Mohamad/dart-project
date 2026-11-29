@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), vm = require("node:vm");
-function fixture(admin = false, supported = true) {
+function fixture(admin = false, supported = true, authenticated = false) {
   const sources = [], timers = new Map(), events = [], listeners = new Map(), documentEvents = new Map();
   let timerId = 0;
   class Source {
@@ -9,7 +9,7 @@ function fixture(admin = false, supported = true) {
     emit(name, data) { this.listeners.get(name)?.({ data: JSON.stringify(data) }); }
     close() { this.closed = true; }
   }
-  const window = { EventSource: Source, DartAdminHydration: { ready: false },
+  const window = { EventSource: Source, DartAdminHydration: { ready: authenticated },
     addEventListener: (name, fn) => listeners.set(name, fn), dispatchEvent: event => events.push(event),
     setTimeout(fn, ms) { const id = ++timerId; timers.set(id, { fn, ms }); return id; } };
   const document = { hidden: false, addEventListener: (name, fn) => documentEvents.set(name, fn) };
@@ -22,8 +22,9 @@ function fixture(admin = false, supported = true) {
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 (async () => {
-const unsupported = fixture(false, false); await tick(); assert.equal(unsupported.sources.length, 0);
-const f = fixture(); await tick();
+const publicPage = fixture(); await tick(); assert.equal(publicPage.sources.length, 0); assert.equal(publicPage.timers.size, 0);
+const unsupported = fixture(true, false, true); await tick(); assert.equal(unsupported.sources.length, 0);
+const f = fixture(true, true, true); await tick();
 assert.equal(f.sources.length, 1); assert.equal(f.window.DartChanges.active, false);
 f.sources[0].emit("ready", {}); assert.equal(f.window.DartChanges.active, true);
 assert.equal(f.events[0].detail.reconcile, true);
@@ -46,7 +47,7 @@ admin.sources[0].emit("ready", {}); assert.equal(admin.window.DartChanges.active
 admin.listeners.get("dart:data-changed")({ detail: { source: "logout" } });
 assert.equal(admin.window.DartChanges.active, false); assert.equal(admin.sources[0].closed, true);
 admin.listeners.get("online")(); assert.equal(admin.sources.length, 1, "logout cannot reconnect a private stream");
-const limited = fixture(); await tick();
+const limited = fixture(true, true, true); await tick();
 limited.sources[0].emit("unavailable", { retryMs: 60000 });
 assert.equal(limited.window.DartChanges.active, false, "normal capacity fallback never pauses the existing polling path");
 assert.equal(limited.sources[0].closed, true);

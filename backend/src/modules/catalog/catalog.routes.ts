@@ -68,25 +68,23 @@ export function createCatalogRouter(
   });
 
   router.get("/catalog/version", async (_request, response) => {
-    // Public, non-personalized version reads may be frequent during traffic
-    // spikes. Match the short catalogue CDN TTL; checkout always checks live
-    // server-side inventory and pricing before committing any order.
+    // Public version probes stay cheap; expired holds trigger a full snapshot.
     response.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
-    response.setHeader("Vercel-CDN-Cache-Control", "public, s-maxage=3, stale-while-revalidate=3");
+    response.setHeader("Vercel-CDN-Cache-Control", "public, s-maxage=15");
     response.removeHeader("Pragma");
-    response.status(200).json({ version: await catalog.version() });
+    response.status(200).json(await catalog.version(true));
   });
 
   router.get("/catalog", async (request, response) => {
+    const requestedVersion = z.coerce.number().int().positive().safe().optional().parse(request.query.v);
     const state = await catalog.publicCatalog(
       ["page", "limit", "q", "category", "sort"].some((key) => key in request.query) ? pageSchema.parse(request.query) : undefined,
     );
-    // The response contains only public catalog data; no sessions or pricing
-    // entitlements. Cache briefly at the Vercel edge to avoid one expensive
-    // inventory snapshot per visitor. Browser always revalidates; reservations
-    // and checkout still validate the authoritative current stock on the server.
+    if (requestedVersion !== undefined && requestedVersion !== state.version) {
+      throw new AppError(409, "CATALOG_SNAPSHOT_CHANGED", "Catalogue version changed; retry the current snapshot", { currentVersion: state.version });
+    }
     response.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
-    response.setHeader("Vercel-CDN-Cache-Control", "public, s-maxage=3, stale-while-revalidate=3");
+    response.setHeader("Vercel-CDN-Cache-Control", requestedVersion === undefined ? "public, s-maxage=15" : "public, s-maxage=60");
     response.removeHeader("Pragma");
     response.status(200).json(state);
   });

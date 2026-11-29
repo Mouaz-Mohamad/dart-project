@@ -189,22 +189,19 @@ export class CatalogService {
   private readonly publicModelCache = new Map<string, { version: number; rows: PublicCatalogModelRow[]; total: number; until: number }>();
   constructor(private readonly pool: Pool) {}
 
-  async version(): Promise<number> {
-    const client = await this.pool.connect();
-    try {
-      await client.query("BEGIN");
-      await this.releaseExpiredReservations(client);
-      const result = await client.query<{ version: string }>(
-        "SELECT version::text FROM domain_state_versions WHERE domain = 'catalog_inventory'",
-      );
-      await client.query("COMMIT");
-      return Number(result.rows[0]?.version || 1);
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
-    }
+  async version(): Promise<number>;
+  async version(withExpiry: true): Promise<{ version: number; reservationsDue: boolean }>;
+  async version(withExpiry = false): Promise<number | { version: number; reservationsDue: boolean }> {
+    // A CDN version probe is a single read, never a reservation-cleanup transaction.
+    // Expiry is reported explicitly so the next full snapshot can release holds.
+    const result = await this.pool.query<{ version: string; reservations_due: boolean }>(
+      `SELECT version::text,
+              EXISTS (SELECT 1 FROM inventory_items WHERE lower(status)='cart reserved'
+                      AND reservation_until<=now()) AS reservations_due
+         FROM domain_state_versions WHERE domain='catalog_inventory'`,
+    );
+    const state = { version: Number(result.rows[0]?.version || 1), reservationsDue: Boolean(result.rows[0]?.reservations_due) };
+    return withExpiry ? state : state.version;
   }
 
   async publicCatalog(page?: CatalogPageQuery, retry = 0): Promise<{
