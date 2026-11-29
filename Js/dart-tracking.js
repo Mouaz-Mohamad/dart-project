@@ -884,7 +884,7 @@
 
   function canRefresh() {
     return pageActive && !document.hidden && window.navigator?.onLine !== false && !sessionUnavailable &&
-      window.DartBackgroundPolicy?.allows?.() !== false;
+      (!lastSnapshotAt || hasLiveDelivery() || window.DartBackgroundPolicy?.allows?.() !== false);
   }
 
   function deferAfterError(error) {
@@ -897,10 +897,13 @@
     return currentOrders().length > 0 || currentReturns().some(row => !["Completed", "Rejected"].includes(row.status));
   }
 
-  function liveDelay() {
-    const delivering = [...liveTrips.values(), ...currentOrders(), ...currentReturns()].some(row =>
+  function hasLiveDelivery() {
+    return [...liveTrips.values(), ...currentOrders(), ...currentReturns()].some(row =>
       ["Representative On The Way", "Pickup On The Way"].includes(row.status));
-    return liveTrackingUnsupported ? SNAPSHOT_REFRESH_MS : delivering ? LIVE_LOCATION_POLL_MS : IDLE_LOCATION_POLL_MS;
+  }
+
+  function liveDelay() {
+    return liveTrackingUnsupported ? SNAPSHOT_REFRESH_MS : hasLiveDelivery() ? LIVE_LOCATION_POLL_MS : IDLE_LOCATION_POLL_MS;
   }
 
   function stopPolling() { clearTimeout(pollTimer); pollTimer = null; }
@@ -916,7 +919,7 @@
       pollRunning = false;
       if (canRefresh() && (hasActiveTrips() || !lastSnapshotAt)) {
         pollTimer = setTimeout(pollTracking, Math.max(liveDelay(), retryAt - Date.now()));
-      }
+      } else if (!canRefresh()) resumePolling();
     }
   }
 

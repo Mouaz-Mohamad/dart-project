@@ -44,6 +44,12 @@ function fixture(status = "Representative On The Way") {
 
   const idle = fixture("Preparing"); await idle.start(); await idle.advance(29999); assert.equal(idle.counts.lives, 1);
   await idle.advance(1); assert.equal(idle.counts.lives, 2);
+  const quietDelivery = fixture(); quietDelivery.window.DartBackgroundPolicy = { allows: () => false };
+  await quietDelivery.start(); await quietDelivery.advance(5000);
+  assert.equal(quietDelivery.counts.lives, 2, "quiet hours never disable an actual delivery");
+  const quietWaiting = fixture("Preparing"); quietWaiting.window.DartBackgroundPolicy = { allows: () => false };
+  await quietWaiting.start(); await quietWaiting.advance(60000);
+  assert.deepEqual(quietWaiting.counts, { snapshots: 1, lives: 0 }, "quiet waiting tabs check only the local clock after initial hydration");
   const limited = fixture(); limited.failure = { status: 429, retryAfterMs: 90000 }; await limited.start();
   await limited.advance(89999); assert.equal(limited.counts.lives, 1, "Retry-After pauses both periodic reads");
   limited.failure = null; await limited.advance(1); assert.equal(limited.counts.lives, 2);

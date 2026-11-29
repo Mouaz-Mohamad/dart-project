@@ -134,13 +134,23 @@ paths:
       tags: [Catalog]
       operationId: readCatalogVersion
       responses:
-        "200": { description: Current PostgreSQL catalog version. No-store; expired reservations may be released. }
+        "200":
+          description: Public version and reservationsDue flag; Vercel CDN TTL 15 seconds. One read-only SQL statement; no cleanup transaction.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, reservationsDue]
+                properties:
+                  version: { type: integer, minimum: 1 }
+                  reservationsDue: { type: boolean }
   /catalog:
     get:
       tags: [Catalog]
       operationId: readPublicCatalog
-      description: Without query parameters preserves the legacy full catalog. Explicit paging returns only selected models and their fresh stock plus pagination.total for the complete filter. Never returns physical item IDs, acquisition cost or customer data. Stable model_id ordering breaks ties. Browser-only HTTP caching with private, no-cache, max-age=0, must-revalidate. Every request reads current PostgreSQL stock before ETag validation; unchanged responses return 304. Shared caches must not store this response.
+      description: Without query parameters preserves the legacy full catalog. Explicit paging returns only selected models and their fresh stock plus pagination.total for the complete filter. Never returns physical item IDs, acquisition cost or customer data. Stable model_id ordering breaks ties. Public non-personalized display projection. Browser revalidation with public, max-age=0, must-revalidate; Vercel CDN TTL 15 seconds, or 60 seconds for a matching v URL. The server rejects mismatched versions before setting cache headers. Reservations and checkout always validate current PostgreSQL stock and prices.
       parameters:
+        - { name: v, in: query, description: Expected catalog version; mismatch returns 409 with error.details.currentVersion, schema: { type: integer, minimum: 1 } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
         - { name: q, in: query, schema: { type: string, maxLength: 160 } }
@@ -149,7 +159,8 @@ paths:
       responses:
         "200": { description: Versioned public models, current stock, and optional pagination. Display prices retain the existing EGP API representation; database money remains integer piastres. }
         "304": { description: Public catalog representation is unchanged after authoritative stock read; reuse the previously stored HTTP response body. }
-        "422": { description: Invalid bounded paging input }
+        "409": { description: Requested version differs from the returned snapshot; no-store; retry error.details.currentVersion. }
+        "422": { description: Invalid bounded paging or version input }
   /admin/catalog-state:
     get:
       tags: [Catalog]
@@ -952,6 +963,27 @@ paths:
         "200": { description: Live operations snapshot }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /me/tracking/orders/{orderRef}/route:
+    get:
+      tags: [Orders]
+      operationId: readCustomerRoadRoute
+      security: [{ sessionCookie: [] }]
+      description: Customer-owned active delivery only. Server derives both coordinates and rechecks ownership, status, archival, GPS age and accuracy before route-cache lookup. Private no-store response. Shares bounded 60-second geometry cache with admin routing; off-road origins recalculate.
+      parameters:
+        - { name: orderRef, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
+      responses:
+        "200": { description: OSRM provider, latitude/longitude geometry and segments }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Trip not owned, not active, archived, deleted, missing destination or GPS unavailable }
+        "503": { description: Routing provider temporarily unavailable }
+  /catalog/changes:
+    get:
+      tags: [Catalog]
+      operationId: readRetiredPublicChanges
+      description: Compatibility endpoint. Returns a short unavailable SSE frame and closes without a database listener. Public clients poll the CDN-backed version endpoint.
+      responses:
+        "200": { description: Immediate text/event-stream unavailable frame; no-store }
   /admin/live-operations/route:
     post:
       tags: [Orders]

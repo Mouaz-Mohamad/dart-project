@@ -4,6 +4,11 @@ const assert = require("node:assert/strict"), fs = require("node:fs"), http = re
 const { chromium } = require("playwright");
 const mockGoogle = `
 window.DART_GOOGLE_MAPS_BROWSER_KEY = 'synthetic-browser-key';
+// Synthetic headings below use a portrait device; do not inherit host screen rotation.
+Object.defineProperty(window.screen.orientation, 'angle', {configurable:true,value:0});
+// The compass permission decision is synthetic too; native permission prompts
+// differ between Chromium versions and are covered by the compass runtime tests.
+if (window.DeviceOrientationEvent) window.DeviceOrientationEvent.requestPermission=async()=>"granted";
 window.__geocodes = []; window.__routes = 0; window.__maps = 0; window.__markers = [];window.__panCalls=[];window.__mapHistory=[];
 window.__autocompleteRequests=[];window.__pendingSuggestions=[];window.__placeDetails=[];
 window.__suggestions = text => ({suggestions:[{placePrediction:{mainText:text+' building',secondaryText:'Test district, Cairo',text:text+' building, Cairo',toPlace:()=>({location:{lat:()=>30.05,lng:()=>31.25},fetchFields:async request=>{window.__placeDetails.push(request);if(window.__delayDetails)await new Promise(resolve=>{window.__finishDetails=resolve})}})}}]});
