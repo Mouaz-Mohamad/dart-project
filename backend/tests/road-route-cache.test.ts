@@ -30,6 +30,19 @@ describe("bounded road geometry reads", () => {
     await expect(fetchRoadRoute(points)).rejects.toThrow(); await fetchRoadRoute(points);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
+  it("never shares the origin geometry across customer trips or staff, even for the same destination", async () => {
+    vi.resetModules(); const { fetchRoadRoute } = await import("../src/modules/commerce/road-routing-provider.js");
+    const fetch = provider();
+    const points = [{ latitude: 30, longitude: 31 }, { latitude: 30.01, longitude: 31.01 }];
+    await fetchRoadRoute(points, "customer:one:order-1:rep-1");
+    await fetchRoadRoute(points, "customer:one:order-1:rep-1");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await fetchRoadRoute(points, "customer:two:order-2:rep-2");
+    await fetchRoadRoute(points, "customer:one:order-2:rep-1");
+    await fetchRoadRoute(points, "customer:one:order-1:rep-2");
+    await fetchRoadRoute(points, "staff:one");
+    expect(fetch).toHaveBeenCalledTimes(5);
+  });
   it("rechecks actual ownership, started status, archival and fresh accurate GPS before every cached customer route", async () => {
     const fetch = provider(), db = new PGlite();
     const pool = { query: (sql: string, values: unknown[]) => db.query(sql, values) } as unknown as Pool;
@@ -41,6 +54,10 @@ describe("bounded road geometry reads", () => {
         INSERT INTO orders VALUES ('id','K-1','owner','rep','Representative On The Way',false,false,'{"latitude":30.01,"longitude":31.01}');
         INSERT INTO representative_locations VALUES ('rep',30,31,now(),10);`);
       await readCustomerRoadRoute(pool, "owner", "K-1"); expect(fetch).toHaveBeenCalledOnce();
+      await db.exec("INSERT INTO orders SELECT 'id-2','K-2',customer_user_id,representative_user_id,status,is_deleted,is_archived,address_snapshot FROM orders WHERE id='id'");
+      await readCustomerRoadRoute(pool, "owner", "K-2");
+      await readCustomerRoadRoute(pool, "owner", "K-1");
+      expect(fetch).toHaveBeenCalledTimes(2);
       await expect(readCustomerRoadRoute(pool, "other", "K-1")).rejects.toMatchObject({ statusCode: 404 });
       for (const [column, invalid, valid] of [
         ["status", "'Delivered'", "'Representative On The Way'"],
@@ -54,7 +71,7 @@ describe("bounded road geometry reads", () => {
       await expect(readCustomerRoadRoute(pool, "owner", "K-1")).rejects.toMatchObject({ statusCode: 404 });
       await db.exec("UPDATE representative_locations SET updated_at=now(),accuracy_meters=150");
       await expect(readCustomerRoadRoute(pool, "owner", "K-1")).rejects.toMatchObject({ statusCode: 404 });
-      expect(fetch).toHaveBeenCalledOnce();
+      expect(fetch).toHaveBeenCalledTimes(2);
     } finally { await db.close(); }
   });
 });

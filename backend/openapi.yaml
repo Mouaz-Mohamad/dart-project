@@ -968,7 +968,7 @@ paths:
       tags: [Orders]
       operationId: readCustomerRoadRoute
       security: [{ sessionCookie: [] }]
-      description: Customer-owned active delivery only. Server derives both coordinates and rechecks ownership, status, archival, GPS age and accuracy before route-cache lookup. Private no-store response. Shares bounded 60-second geometry cache with admin routing; off-road origins recalculate.
+      description: Customer-owned active delivery only. Server derives both coordinates and rechecks ownership, status, archival, GPS age and accuracy before route-cache lookup. Private no-store response. Uses bounded 60-second geometry caching, scoped by customer, order and representative and separated from staff caches; off-road origins recalculate.
       parameters:
         - { name: orderRef, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
       responses:

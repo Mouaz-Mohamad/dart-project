@@ -154,11 +154,11 @@ export function distanceToRoadMeters(point: RoadRoutePoint, geometry: Array<[num
   return minimum;
 }
 
-export async function fetchRoadRoute(points: RoadRoutePoint[]): Promise<RoadRouteResult> {
+export async function fetchRoadRoute(points: RoadRoutePoint[], cacheScope = "provided-coordinates"): Promise<RoadRouteResult> {
   if (points.length < 2 || points.length > 100 || points.some(point =>
     !Number.isFinite(point.latitude) || !Number.isFinite(point.longitude) ||
     Math.abs(point.latitude) > 90 || Math.abs(point.longitude) > 180)) throw new Error("Road route contains invalid coordinates");
-  const key = JSON.stringify([providerBaseUrl(), points.slice(1)]), origin = points[0]!;
+  const key = JSON.stringify([providerBaseUrl(), cacheScope, points.slice(1)]), origin = points[0]!;
   const cached = roadCache.get(key);
   const near = cached?.geometry ? distanceToRoadMeters(origin, cached.geometry) <= 120 : cached &&
     Math.hypot(origin.latitude - cached.origin.latitude, origin.longitude - cached.origin.longitude) * 111320 <= 120;

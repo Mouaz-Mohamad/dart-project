@@ -2,7 +2,7 @@
 
 ## نطاق الدفعة
 
-تنفيذ متتابع في أربع مراحل تشغيلية، ثم commit للاختبارات والتوثيق. الكومييتات تحفظ منفصلة ويُنشر رأس الدفعة مرة واحدة بعد التحقق. لا تغييرات في قاعدة البيانات أو migrations أو الحزم الإنتاجية أو منطقة الاستضافة أو سياسة الرسائل.
+تنفيذ متتابع في أربع مراحل تشغيلية، ثم commit للاختبارات والتوثيق، ثم commit لتضييق نطاق كاش المسارات قبل النشر. الكومييتات تحفظ منفصلة ويُنشر رأس الدفعة مرة واحدة بعد التحقق. لا تغييرات في قاعدة البيانات أو migrations أو الحزم الإنتاجية أو منطقة الاستضافة أو سياسة الرسائل.
 
 | المرحلة | التغيير | الملفات الأساسية |
 | --- | --- | --- |
@@ -11,7 +11,7 @@
 | الجلسات | SELECT يتحقق من الجلسة والنسخة والإلغاء في كل طلب؛ لا UPDATE للآخر نشاط قبل مرور خمس دقائق؛ شرط SQL يمنع تكرار الكتابة المتزامنة؛ كاش صلاحيات 30 ثانية/1000 مفتاح، مع single-flight ونسخ المصفوفات | `backend/src/modules/identity/identity.service.ts` |
 | الكتالوج | Probe قراءة واحدة مع `reservationsDue`؛ TTL 15 ثانية؛ snapshot matching `v` بكاش CDN 60 ثانية، mismatch يعاد بـ409 no-store ثم يعاد التحميل بحد أقصى ثلاث محاولات | `catalog.service.ts`، `catalog.routes.ts`، `src/storefront/catalog.js` |
 | SSE | وقف اتصالات الزوار وhealth probes الخاصة بها؛ إبقاء Staff SSE؛ compatibility frame يغلق طلبات العملاء القدامى دون LISTEN؛ فحص نسخة عام كل 30 ثانية | `Js/dart-changes.js`، `change.routes.ts`، `application.ts` |
-| المسارات | مسار العميل يمر بسيرفر يتحقق من الملكية وحالة الرحلة والموقع قبل كل lookup؛ كاش ذاكرة/instance لمدة 60 ثانية وبحد 32 سجلًا؛ origin خارج الطريق يعيد الحساب؛ إعادة استخدام طريق المندوب ما دام لم يخرج عنه | `commerce.customer-queries.ts`، `commerce.service.ts`، `commerce.routes.ts`، `road-routing-provider.ts`، `Js/dart-rep.js`، `Eye/dart-live-operations.js` |
+| المسارات | مسار العميل يمر بسيرفر يتحقق من الملكية وحالة الرحلة والموقع قبل كل lookup؛ كاش ذاكرة/instance لمدة 60 ثانية وبحد 32 سجلًا؛ مفتاح العميل يضم الحساب والطلب والمندوب ومفتاح Staff منفصل لكل حساب؛ origin خارج الطريق يعيد الحساب؛ إعادة استخدام طريق المندوب ما دام لم يخرج عنه | `commerce.customer-queries.ts`، `commerce.service.ts`، `commerce.routes.ts`، `road-routing-provider.ts`، `Js/dart-rep.js`، `Eye/dart-live-operations.js` |
 
 التوصيل الفعلي يستمر أثناء ساعات الهدوء؛ الانتظار غير النشط يفحص الساعة محليًا فقط. الرسائل والشراء وجدول GitHub Actions لم تتغير. فشل المزود يحتفظ بطريق العميل الصحيح السابق ولا يرسم خطًا مستقيمًا بديلًا.
 
@@ -26,14 +26,14 @@
 
 - `npm run check`: نجاح 71 فحص واجهة، بما فيها التخزين الموثوق، الأمان، حدود الحجم ومصادر التشغيل.
 - `npm run build`: بناء الواجهة وstaging ناجح. `backend: npm run build` ناجح.
-- `backend: npm run check`: lint وTypeScript ثم 1043 اختبارًا ناجحًا، و68 اختبارًا متخطّى ضمن 8 suites تحتاج موارد/إعدادات غير متاحة محليًا. لا يُعتبر ذلك شهادة لاختبارات PostgreSQL الخارجية؛ CI يشغل اختبارات PostgreSQL المتاحة له.
+- `backend: npm run check`: lint وTypeScript ثم 1044 اختبارًا ناجحًا، و68 اختبارًا متخطّى ضمن 8 suites تحتاج موارد/إعدادات غير متاحة محليًا. لا يُعتبر ذلك شهادة لاختبارات PostgreSQL الخارجية؛ CI يشغل اختبارات PostgreSQL المتاحة له.
 - `tracking-polling-runtime.cjs`: 5s/30s/60s، تغيير الحالة، terminal، visibility، offline، 429،401، ساعات الهدوء، مشاركة التابات وعزل الحسابات، الخروج عن الطريق وفشل المزود.
 - `tracking-polling-browser.cjs`: Chromium حقيقي مع BroadcastChannel/Web Locks؛ طلب واحد لتابين، عزل حساب آخر، bypass للقراءات التفاعلية، وعدم تخزين بيانات العمل على القرص.
 - `direct-changes-browser.cjs`: Chromium وSSE الموظفين، الإشارات وإعادة الاتصال وإخفاء الصفحة وfallback. الاختبار runtime يثبت عدم فتح SSE أو إعادة محاولات للزائر.
 - `google-navigation-browser.cjs`: Chromium، ملاحة Google ببيانات ومزود اصطناعيين، إغلاق/استئناف، retry، خرائط ودبابيس ودوران ومندوب، دون طلبات Google مدفوعة. صلاحية البوصلة واتجاه الشاشة مثبتان في fixture بدل الاعتماد على اختلاف إصدارات Chromium؛ فحوص رفض صلاحية المستشعر مستقلة في runtime.
 - `session-read-cost.test.ts`: لا كتابة لجلسة حديثة، تجميع استعلامات الصلاحيات، رفض الإلغاء/الحظر/الانتهاء/secret الخطأ والنسخة القديمة، تجديد TTL وعدم caching للأخطاء.
 - `catalog-version-read.test.ts` و`catalog-scale.routes.test.ts`: قراءة النسخة دون كتابة، اكتشاف expiry، التحقق من v وcache headers و409 و422.
-- `road-route-cache.test.ts`: تجميع الطلبات، إعادة الاستخدام، expiry/destination/off-route، عدم caching للفشل، SQL فعلي مع ملكية وحالة وGPS قبل كل نتيجة.
+- `road-route-cache.test.ts`: تجميع الطلبات، إعادة الاستخدام، expiry/destination/off-route، عدم caching للفشل، SQL فعلي مع ملكية وحالة وGPS قبل كل نتيجة؛ منع مشاركة بداية الطريق بين حسابين أو طلبين أو مندوبين حتى مع نفس الوجهة.
 
 ## مراجعة الجودة
 

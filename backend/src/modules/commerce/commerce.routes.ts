@@ -754,7 +754,7 @@ export function createCommerceRouter(
       const body = liveRoadRouteSchema.parse(request.body);
       try {
         response.setHeader("Cache-Control", "private, max-age=5");
-        response.status(200).json(await fetchRoadRoute(body.points));
+        response.status(200).json(await fetchRoadRoute(body.points, `staff:${request.auth!.userId}`));
       } catch {
         response.status(503).json({
           error: {

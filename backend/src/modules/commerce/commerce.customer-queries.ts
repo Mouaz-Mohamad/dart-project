@@ -11,9 +11,10 @@ export async function readCustomerRoadRoute(pool: Pool, customerUserId: string, 
   // The route request never accepts client coordinates. Recheck ownership and
   // live visibility on every call, including cache hits and completed trips.
   const result = await pool.query<{
+    order_id: string; representative_user_id: string;
     address_snapshot: Record<string, unknown>; latitude: number; longitude: number;
   }>(
-    `SELECT o.address_snapshot, rl.latitude, rl.longitude
+    `SELECT o.id::text AS order_id, o.representative_user_id::text, o.address_snapshot, rl.latitude, rl.longitude
        FROM orders o
        JOIN representative_locations rl ON rl.representative_user_id=o.representative_user_id
       WHERE o.customer_user_id=$1 AND (o.order_code=$2 OR o.id::text=$2)
@@ -31,7 +32,7 @@ export async function readCustomerRoadRoute(pool: Pool, customerUserId: string, 
     return await fetchRoadRoute([
       { latitude: Number(row.latitude), longitude: Number(row.longitude) },
       { latitude: Number(address.latitude), longitude: Number(address.longitude) },
-    ]);
+    ], `customer:${customerUserId}:${row.order_id}:${row.representative_user_id}`);
   } catch { throw new AppError(503, "ROUTING_PROVIDER_UNAVAILABLE", "Road route is temporarily unavailable"); }
 }
 
