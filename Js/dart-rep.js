@@ -902,8 +902,8 @@
         !navigationDialog().open || document.hidden) return;
     const currentTime = Date.now();
     if (!force && currentTime - entry.lastRoadRouteAt < ROAD_ROUTE_REFRESH_MS) return;
-    const moved = entry.lastRouteOrigin ? distanceKm(location.lat, location.lng, entry.lastRouteOrigin.lat, entry.lastRouteOrigin.lng) : Infinity;
-    if (!force && entry.steps.length && !entry.offRoute && (moved < 0.12 || currentTime - entry.lastRoadRouteAt < 60000)) return;
+    // GPS moves the marker locally; an on-route trip does not need another paid route.
+    if (!force && entry.steps.length && !entry.offRoute) return;
     if (!force && entry.failed && currentTime - entry.lastRoadRouteAt < 60000) return;
     if (Date.now() - Date.parse(location.updatedAt || "") > LOCATION_MAX_AGE_MS) return;
     entry.lastRoadRouteAt = currentTime; entry.pending = true;

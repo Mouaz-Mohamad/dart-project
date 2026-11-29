@@ -48,6 +48,7 @@ import {
 import {
   readPublicLeaderboard,
   readCustomerLiveTracking,
+  readCustomerRoadRoute,
   readCustomerSnapshot,
 } from "./commerce.customer-queries.js";
 import {
@@ -6993,6 +6994,10 @@ export class CommerceService {
       ],
     );
     await queueOrderNotifications(client, orderId, "order.status_changed");
+  }
+
+  public async customerRoadRoute(customerUserId: string, orderRef: string) {
+    return readCustomerRoadRoute(this.pool, customerUserId, orderRef);
   }
 
   public async customerLiveTracking(customerUserId: string): Promise<{

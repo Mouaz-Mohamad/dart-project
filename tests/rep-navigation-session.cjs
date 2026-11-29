@@ -18,7 +18,7 @@ const document = {addEventListener(){},dispatchEvent(){},getElementById:element,
 const sessionStorage = {getItem:()=>null,setItem(){},removeItem(){}};
 const source = fs.readFileSync('Js/dart-rep.js','utf8').replace('  window.DartRepPortal = {', `
   window.testNavigation = {openNavigation, closeNavigation, stopNavigation, updateDeliveryControls, refreshApiWork,
-    work(){return apiWork}, logout(){apiRepresentative=null},
+    route(entry,location,force){return refreshDeliveryRoadRoute(entry,location,force)}, work(){return apiWork}, logout(){apiRepresentative=null},
     seed(order){apiRepresentative={id:'rep'};apiWork={orders:[order],returns:[]};},
     entry(){return deliveryMaps.get(navigationOrderId)}};
   window.DartRepPortal = {`);
@@ -37,6 +37,8 @@ vm.runInNewContext(source,{window,document,sessionStorage,location:{protocol:'ht
   nav.seed(order); await nav.openNavigation(order);
   await new Promise(resolve=>setTimeout(resolve,0));
   const entry=nav.entry(); assert.equal(mounts,1); assert.equal(routes,1);
+  entry.lastRoadRouteAt=Date.now()-90000; entry.offRoute=false;
+  await nav.route(entry,order.courierLocation); assert.equal(routes,1,'healthy on-route GPS does not trigger a periodic paid recalculation');
   nav.closeNavigation(); assert.equal(destroys,0); assert.equal(element('repNavigationResume').hidden,false);
   await nav.openNavigation(order); assert.equal(mounts,1); assert.equal(routes,1);assert.equal(nav.entry(),entry);
   assert.match(element('repNavigationInstruction').textContent,/Turn right/);

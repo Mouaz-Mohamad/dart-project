@@ -97,7 +97,7 @@ async function fetchChunk(
   }
 }
 
-export async function fetchRoadRoute(points: RoadRoutePoint[]): Promise<RoadRouteResult> {
+async function calculateRoadRoute(points: RoadRoutePoint[]): Promise<RoadRouteResult> {
   if (points.length < 2 || points.length > 100) {
     throw new Error("Road route requires between 2 and 100 points");
   }
@@ -134,4 +134,49 @@ export async function fetchRoadRoute(points: RoadRoutePoint[]): Promise<RoadRout
   }
   if (geometry.length < 2) throw new Error("Route Provider Unavailable");
   return { provider: "osrm", geometry, segments };
+}
+
+// Per-instance, bounded read-through cache. It is a geometry optimization, never
+// an authorization cache: callers must validate trip ownership before entering.
+const roadCache = new Map<string, { origin: RoadRoutePoint; until: number; value: Promise<RoadRouteResult>; geometry?: Array<[number, number]> }>();
+
+export function distanceToRoadMeters(point: RoadRoutePoint, geometry: Array<[number, number]>): number {
+  const scaleY = 111320, scaleX = scaleY * Math.cos(point.latitude * Math.PI / 180);
+  let minimum = Infinity;
+  for (let i = 1; i < geometry.length; i++) {
+    const a = geometry[i - 1]!, b = geometry[i]!;
+    const ax = (a[1] - point.longitude) * scaleX, ay = (a[0] - point.latitude) * scaleY;
+    const bx = (b[1] - point.longitude) * scaleX, by = (b[0] - point.latitude) * scaleY;
+    const dx = bx - ax, dy = by - ay, length = dx * dx + dy * dy;
+    const t = length ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length)) : 0;
+    minimum = Math.min(minimum, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return minimum;
+}
+
+export async function fetchRoadRoute(points: RoadRoutePoint[]): Promise<RoadRouteResult> {
+  if (points.length < 2 || points.length > 100 || points.some(point =>
+    !Number.isFinite(point.latitude) || !Number.isFinite(point.longitude) ||
+    Math.abs(point.latitude) > 90 || Math.abs(point.longitude) > 180)) throw new Error("Road route contains invalid coordinates");
+  const key = JSON.stringify([providerBaseUrl(), points.slice(1)]), origin = points[0]!;
+  const cached = roadCache.get(key);
+  const near = cached?.geometry ? distanceToRoadMeters(origin, cached.geometry) <= 120 : cached &&
+    Math.hypot(origin.latitude - cached.origin.latitude, origin.longitude - cached.origin.longitude) * 111320 <= 120;
+  if (cached && near && cached.until > Date.now()) return cached.value;
+  for (const [oldKey, entry] of roadCache) if (entry.until <= Date.now()) roadCache.delete(oldKey);
+  if (roadCache.size >= 32) roadCache.delete(roadCache.keys().next().value!);
+  const entry: { origin: RoadRoutePoint; until: number; value: Promise<RoadRouteResult>; geometry?: Array<[number, number]> } = {
+    origin, until: Date.now() + 60000, value: calculateRoadRoute(points),
+  };
+  roadCache.set(key, entry);
+  try {
+    const result = await entry.value;
+    entry.geometry = result.geometry;
+    entry.until = Date.now() + 60000;
+    if (result.geometry.length > 10000 && roadCache.get(key) === entry) roadCache.delete(key);
+    return result;
+  } catch (error) {
+    if (roadCache.get(key) === entry) roadCache.delete(key);
+    throw error;
+  }
 }

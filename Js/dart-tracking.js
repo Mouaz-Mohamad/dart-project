@@ -12,7 +12,7 @@
   const LIVE_LOCATION_POLL_MS = 5000;
   const IDLE_LOCATION_POLL_MS = 30000;
   const SNAPSHOT_REFRESH_MS = 60000;
-  const ROAD_ROUTE_REFRESH_MS = 6000;
+  const ROAD_ROUTE_REFRESH_MS = 15000;
   let lastViewSignature = "";
   let lastLiveTripSignature = "";
   let liveRefreshBusy = false;
@@ -258,34 +258,42 @@
     }
     state.courierPosition = null;
     state.hasRoadRoute = false;
+    state.roadGeometry = [];
     state.lastRoadRouteAt = 0;
     state.roadRouteRequestId = Number(state.roadRouteRequestId || 0) + 1;
     state.manualView = false;
     showResetControl(state, false);
   }
 
+  function distanceToTrackingRoad(position, geometry = []) {
+    const sy = 111320, sx = sy * Math.cos(position.lat * Math.PI / 180);
+    let nearest = Infinity;
+    for (let i = 1; i < geometry.length; i++) {
+      const a = geometry[i - 1], b = geometry[i];
+      const ax = (a[1] - position.lng) * sx, ay = (a[0] - position.lat) * sy;
+      const dx = (b[1] - a[1]) * sx, dy = (b[0] - a[0]) * sy, size = dx * dx + dy * dy;
+      const t = size ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / size)) : 0;
+      nearest = Math.min(nearest, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+    return nearest;
+  }
+
   async function refreshRoadRoute(state, position, force = false) {
-    if (!state?.route || state.kind !== "order" || !position) return;
+    if (!state?.route || state.kind !== "order" || !position || state.roadRoutePending || !canRefresh()) return;
     const now = Date.now();
     if (!force && now - Number(state.lastRoadRouteAt || 0) < ROAD_ROUTE_REFRESH_MS) return;
+    if (!force && state.hasRoadRoute && distanceToTrackingRoad(position, state.roadGeometry) <= 120) return;
     state.lastRoadRouteAt = now;
+    state.roadRoutePending = true;
     const requestId = Number(state.roadRouteRequestId || 0) + 1;
     state.roadRouteRequestId = requestId;
-    const points = `${position.lng},${position.lat};${state.destination.lng},${state.destination.lat}`;
-    let timeout = null;
     try {
-      const controller = new AbortController();
-      timeout = setTimeout(() => controller.abort(), 4500);
-      const response = await fetch(
-        `https://router.project-osrm.org/route/v1/driving/${points}?overview=full&geometries=geojson&steps=false`,
-        { signal: controller.signal },
-      );
-      if (!response.ok) throw new Error("Routing provider unavailable");
-      const payload = await response.json();
-      const raw = payload.routes?.[0]?.geometry?.coordinates;
-      if (!Array.isArray(raw) || raw.length < 2 || state.roadRouteRequestId !== requestId) return;
-      const geometry = raw.map(([lng, lat]) => [Number(lat), Number(lng)]);
-      if (geometry.some(([lat, lng]) => !Number.isFinite(lat) || !Number.isFinite(lng))) return;
+      const orderRef = state.record.orderId || state.record.id;
+      const payload = await window.DartApi.request(`/api/v1/me/tracking/orders/${encodeURIComponent(orderRef)}/route`);
+      const geometry = payload?.geometry;
+      if (!Array.isArray(geometry) || geometry.length < 2 || state.roadRouteRequestId !== requestId ||
+          geometry.some(point => !Array.isArray(point) || !Number.isFinite(point[0]) || !Number.isFinite(point[1]))) return;
+      state.roadGeometry = geometry;
       state.hasRoadRoute = true;
       state.route.setLatLngs(geometry);
       if (state.summary) {
@@ -301,7 +309,7 @@
           : "Representative location is live. Road route is temporarily unavailable.";
       }
     } finally {
-      if (timeout) clearTimeout(timeout);
+      state.roadRoutePending = false;
     }
   }
 

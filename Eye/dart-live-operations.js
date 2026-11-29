@@ -7,7 +7,7 @@
   if (!section) return;
 
   const POLL_MS = 3000;
-  const ROUTE_REFRESH_MS = 6000;
+  const ROUTE_REFRESH_MS = 60000;
   const COLORS = Object.freeze({
     current: "#AB012B",
     upcoming: "#2563eb",
@@ -350,7 +350,7 @@
       .join(";");
     const now = Date.now();
     const cached = routeFetchState.get(rep.id);
-    if (cached?.route && cached.signature === signature && now - cached.at < ROUTE_REFRESH_MS) {
+    if (cached?.route && cached.destinationSignature === destinationSignature && now - cached.at < ROUTE_REFRESH_MS) {
       return { ...cached.route, providerUnavailable: false };
     }
 

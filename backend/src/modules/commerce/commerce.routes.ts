@@ -812,6 +812,12 @@ export function createCommerceRouter(
     },
   );
 
+  router.get("/me/tracking/orders/:orderRef/route", signedIn, requireAccountType("customer"), async (request, response) => {
+    response.setHeader("Cache-Control", "private, no-store");
+    const orderRef = z.string().trim().min(1).max(120).parse(request.params.orderRef);
+    response.status(200).json(await commerce.customerRoadRoute(request.auth!.userId, orderRef));
+  });
+
   router.get(
     "/me/tracking/live",
     rateLimit({ store: sharedRateLimitStore(config, "commerce-5"), windowMs: 60000, limit: 120, standardHeaders: "draft-8", legacyHeaders: false }),

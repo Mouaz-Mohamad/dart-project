@@ -5,6 +5,35 @@ import { readRelationalDashboardDomain } from "../dashboard/relational-domain.st
 import { cairoDateKey, flexibleDateExpiry } from "./commerce.rewards.js";
 import { returnSaleKey } from "./commerce.returns.js";
 import { orderBenefit, orderBenefits } from "./commerce.pricing.js";
+import { fetchRoadRoute, type RoadRouteResult } from "./road-routing-provider.js";
+
+export async function readCustomerRoadRoute(pool: Pool, customerUserId: string, orderRef: string): Promise<RoadRouteResult> {
+  // The route request never accepts client coordinates. Recheck ownership and
+  // live visibility on every call, including cache hits and completed trips.
+  const result = await pool.query<{
+    address_snapshot: Record<string, unknown>; latitude: number; longitude: number;
+  }>(
+    `SELECT o.address_snapshot, rl.latitude, rl.longitude
+       FROM orders o
+       JOIN representative_locations rl ON rl.representative_user_id=o.representative_user_id
+      WHERE o.customer_user_id=$1 AND (o.order_code=$2 OR o.id::text=$2)
+        AND o.status='Representative On The Way' AND NOT o.is_deleted AND NOT o.is_archived
+        AND rl.updated_at >= now()-interval '120 seconds' AND rl.updated_at <= now()+interval '30 seconds'
+        AND rl.accuracy_meters BETWEEN 0 AND 100`,
+    [customerUserId, orderRef],
+  );
+  const row = result.rows[0], address = row?.address_snapshot;
+  if (!row || address?.latitude == null || address?.longitude == null ||
+      !Number.isFinite(Number(address.latitude)) || !Number.isFinite(Number(address.longitude))) {
+    throw new AppError(404, "TRACKING_ROUTE_UNAVAILABLE", "Live route is unavailable");
+  }
+  try {
+    return await fetchRoadRoute([
+      { latitude: Number(row.latitude), longitude: Number(row.longitude) },
+      { latitude: Number(address.latitude), longitude: Number(address.longitude) },
+    ]);
+  } catch { throw new AppError(503, "ROUTING_PROVIDER_UNAVAILABLE", "Road route is temporarily unavailable"); }
+}
 
 export async function readPublicLeaderboard(pool: Pool): Promise<{
     period: string;

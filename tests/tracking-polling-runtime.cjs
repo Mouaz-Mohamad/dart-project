@@ -78,5 +78,27 @@ function fixture(status = "Representative On The Way") {
   await a.read("/api/v1/me/tracking/live", { method: "POST", ...options }); assert.equal(requests, 3, "writes bypass sharing");
   vm.runInContext("apiUserCache = null", a.context); a.events.get("dart:customer-session-changed")();
   await a.read("/api/v1/me/tracking/live", options); assert.equal(requests, 4, "logout clears private read cache");
+  // Exercise real road refresh decisions without a provider or a map renderer.
+  let routeTime = 1800000000000, routeReads = 0, routeFailure = false;
+  class RouteClock extends Date { static now() { return routeTime; } }
+  const road = [[30, 31], [30.01, 31.01]], routeContext = vm.createContext({
+    window: { DartApi: { request: async url => {
+      assert.match(url, /me\/tracking\/orders\/K-1\/route/); routeReads++;
+      if (routeFailure) throw Error("offline"); return { geometry: road };
+    } } }, Date: RouteClock, ROAD_ROUTE_REFRESH_MS: 15000, canRefresh: () => true,
+  });
+  const trackingSource = fs.readFileSync("Js/dart-tracking.js", "utf8");
+  vm.runInContext(trackingSource.slice(trackingSource.indexOf("  function distanceToTrackingRoad"), trackingSource.indexOf("  function animateCourier")) +
+    "globalThis.refreshRoad = refreshRoadRoute;", routeContext);
+  let painted;
+  const state = { kind: "order", record: { orderId: "K-1" }, roadRouteRequestId: 0,
+    route: { setLatLngs: value => { painted = value; }, getLatLngs: () => painted || [] } };
+  await routeContext.refreshRoad(state, { lat: 30, lng: 31 }, true);
+  routeTime += 90000; await routeContext.refreshRoad(state, { lat: 30.005, lng: 31.005 });
+  assert.equal(routeReads, 1, "moving along an existing road does not request another route");
+  await routeContext.refreshRoad(state, { lat: 30.02, lng: 31 }); assert.equal(routeReads, 2);
+  routeFailure = true; routeTime += 15001;
+  await routeContext.refreshRoad(state, { lat: 30.02, lng: 31 }); assert.equal(painted, road, "failure preserves the last valid road");
+
   console.log("PASS adaptive tracking: live/idle cadence, snapshots, terminal stop, visibility, offline, 429, 401 and cross-tab account isolation");
 })().catch(error => { console.error(error); process.exitCode = 1; });
