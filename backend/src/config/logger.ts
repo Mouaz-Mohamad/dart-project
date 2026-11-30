@@ -16,6 +16,7 @@ export function createLogger(config: Pick<AppConfig, "logLevel" | "nodeEnv">): L
         "req.headers.cookie",
         'req.headers["x-hub-signature-256"]',
         "res.headers.set-cookie",
+        "res.headers.location",
         "password",
         "token",
         "accessToken",

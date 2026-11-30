@@ -1318,192 +1318,245 @@ export class IdentityService {
         [`staff-email-login:${row.email_normalized}`],
       );
 
-      let userId = row.staff_user_id;
-      let activationAction = "STAFF_EMAIL_LOGIN_VERIFIED";
-
-      if (userId) {
-        const existing = await client.query<{
-          status: string;
-          deleted_at: Date | null;
-        }>(
-          `SELECT u.status, u.deleted_at
-             FROM users u
-             JOIN staff_users s ON s.user_id=u.id
-            WHERE u.id=$1
-              AND u.account_type='staff'
-            FOR UPDATE OF u, s`,
-          [userId],
-        );
-        const user = existing.rows[0];
-        if (
-          !user ||
-          user.deleted_at ||
-          !["active", "pending_verification"].includes(user.status)
-        ) {
-          throw new AppError(403, "DASHBOARD_ACCESS_DENIED", "Dashboard access is not allowed");
-        }
-        await client.query(
-          `UPDATE users
-              SET status='active',
-                  email_verified_at=COALESCE(email_verified_at, now()),
-                  last_login_at=now(),
-                  failed_login_count=0,
-                  locked_until=NULL,
-                  updated_at=now()
-            WHERE id=$1`,
-          [userId],
-        );
-        await client.query(
-          `UPDATE staff_users
-              SET mfa_required=false,
-                  updated_at=now()
-            WHERE user_id=$1`,
-          [userId],
-        );
-      } else {
-        const invitation = await client.query<{
-          id: string;
-          email: string;
-          email_normalized: string;
-          display_name: string;
-          is_owner: boolean;
-          permission_keys: unknown[];
-          invited_by: string | null;
-        }>(
-          `SELECT id::text, email, email_normalized, display_name,
-                  is_owner, permission_keys, invited_by::text
-             FROM staff_invitations
-            WHERE id=$1
-              AND status='pending'
-              AND access_mode='email_otp'
-              AND email_normalized=$2
-            FOR UPDATE`,
-          [row.invitation_id, row.email_normalized],
-        );
-        const grant = invitation.rows[0];
-        if (!grant) {
-          throw new AppError(403, "DASHBOARD_ACCESS_DENIED", "Dashboard access is not allowed");
-        }
-
-        if (grant.is_owner) {
-          const existingOwner = await client.query<{ id: string }>(
-            "SELECT user_id::text AS id FROM staff_users WHERE is_owner LIMIT 1 FOR UPDATE",
-          );
-          if (existingOwner.rows[0]) {
-            throw new AppError(
-              409,
-              "OWNER_ALREADY_EXISTS",
-              "The protected Owner account has already been activated",
-            );
-          }
-        }
-
-        const duplicate = await client.query<{ id: string }>(
-          `SELECT id::text
-             FROM users
-            WHERE account_type='staff'
-              AND email_normalized=$1
-              AND deleted_at IS NULL
-            LIMIT 1
-            FOR UPDATE`,
-          [grant.email_normalized],
-        );
-        if (duplicate.rows[0]) {
-          throw new AppError(
-            409,
-            "STAFF_ACCOUNT_ALREADY_EXISTS",
-            "This dashboard account has already been activated",
-          );
-        }
-
-        userId = randomUUID();
-        await client.query(
-          `INSERT INTO users (
-             id, account_type, email, email_normalized, password_hash,
-             status, email_verified_at, must_change_password, last_login_at
-           ) VALUES ($1,'staff',$2,$3,NULL,'active',now(),false,now())`,
-          [userId, grant.email, grant.email_normalized],
-        );
-        await client.query(
-          `INSERT INTO staff_users (
-             user_id, display_name, is_owner, mfa_required, created_by
-           ) VALUES ($1,$2,$3,false,$4::uuid)`,
-          [userId, grant.display_name, grant.is_owner, grant.invited_by],
-        );
-        await this.assignRole(client, userId, grant.is_owner ? "Owner" : "Staff");
-
-        if (!grant.is_owner) {
-          const permissionKeys = Array.isArray(grant.permission_keys)
-            ? [...new Set(
-                grant.permission_keys
-                  .map((value) => String(value || "").trim())
-                  .filter(Boolean),
-              )]
-            : [];
-          if (permissionKeys.length) {
-            const valid = await client.query<{ id: string; key: string }>(
-              "SELECT id::text, key FROM permissions WHERE key = ANY($1::text[])",
-              [permissionKeys],
-            );
-            if (valid.rows.length !== permissionKeys.length) {
-              throw new AppError(
-                409,
-                "STAFF_ACCESS_PERMISSION_INVALID",
-                "One or more Staff permissions no longer exist",
-              );
-            }
-            for (const permission of valid.rows) {
-              await client.query(
-                `INSERT INTO user_permission_overrides (
-                   user_id, permission_id, allowed, granted_by
-                 ) VALUES ($1,$2,true,$3::uuid)
-                 ON CONFLICT (user_id, permission_id) DO UPDATE SET
-                   allowed=true,
-                   granted_by=EXCLUDED.granted_by,
-                   updated_at=now()`,
-                [userId, permission.id, grant.invited_by],
-              );
-            }
-          }
-        }
-
-        await client.query(
-          `UPDATE staff_invitations
-              SET status='claimed',
-                  claimed_by=$2,
-                  claimed_at=now(),
-                  updated_at=now()
-            WHERE id=$1`,
-          [grant.id, userId],
-        );
-        activationAction = grant.is_owner
-          ? "OWNER_EMAIL_ACCESS_ACTIVATED"
-          : "STAFF_EMAIL_ACCESS_ACTIVATED";
-      }
-
       await client.query(
         "UPDATE staff_email_login_challenges SET consumed_at=now() WHERE id=$1",
         [challengeId],
       );
-      const session = await this.issueSession(client, userId!, true, metadata);
-      await this.audit(
-        client,
-        "staff",
-        userId!,
-        activationAction,
-        "staff_users",
-        userId!,
-        metadata,
-        {
-          emailHash: digest(`staff-email:${row.email_normalized}`, this.config.authPepper),
-        },
-      );
+      const session = await this.activateVerifiedStaff(client, row, metadata, "email");
       await client.query("COMMIT");
       return session;
     } catch (error) {
       try {
         await client.query("ROLLBACK");
       } catch {}
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  // Both verified-email methods share the same allowlist, activation and permissions.
+  private async activateVerifiedStaff(
+    client: PoolClient,
+    row: { email_normalized: string; staff_user_id: string | null; invitation_id: string | null },
+    metadata: RequestMetadata,
+    method: "email" | "google",
+  ): Promise<IssuedSession> {
+    let userId = row.staff_user_id;
+    let activationAction = method === "google" ? "STAFF_GOOGLE_LOGIN_VERIFIED" : "STAFF_EMAIL_LOGIN_VERIFIED";
+
+    if (userId) {
+      const existing = await client.query<{
+        status: string;
+        deleted_at: Date | null;
+        email_normalized: string;
+      }>(
+        `SELECT u.status, u.deleted_at, u.email_normalized
+           FROM users u
+           JOIN staff_users s ON s.user_id=u.id
+          WHERE u.id=$1
+            AND u.account_type='staff'
+          FOR UPDATE OF u, s`,
+        [userId],
+      );
+      const user = existing.rows[0];
+      if (
+        !user ||
+        user.deleted_at ||
+        user.email_normalized !== row.email_normalized ||
+        !["active", "pending_verification"].includes(user.status)
+      ) {
+        throw new AppError(403, "DASHBOARD_ACCESS_DENIED", "Dashboard access is not allowed");
+      }
+      await client.query(
+        `UPDATE users
+            SET status='active',
+                email_verified_at=COALESCE(email_verified_at, now()),
+                last_login_at=now(),
+                failed_login_count=0,
+                locked_until=NULL,
+                updated_at=now()
+          WHERE id=$1`,
+        [userId],
+      );
+      await client.query(
+        `UPDATE staff_users
+            SET mfa_required=false,
+                updated_at=now()
+          WHERE user_id=$1`,
+        [userId],
+      );
+    } else {
+      const invitation = await client.query<{
+        id: string;
+        email: string;
+        email_normalized: string;
+        display_name: string;
+        is_owner: boolean;
+        permission_keys: unknown[];
+        invited_by: string | null;
+      }>(
+        `SELECT id::text, email, email_normalized, display_name,
+                is_owner, permission_keys, invited_by::text
+           FROM staff_invitations
+          WHERE id=$1
+            AND status='pending'
+            AND access_mode='email_otp'
+            AND email_normalized=$2
+            AND (expires_at IS NULL OR expires_at > now())
+          FOR UPDATE`,
+        [row.invitation_id, row.email_normalized],
+      );
+      const grant = invitation.rows[0];
+      if (!grant) {
+        throw new AppError(403, "DASHBOARD_ACCESS_DENIED", "Dashboard access is not allowed");
+      }
+
+      if (grant.is_owner) {
+        const existingOwner = await client.query<{ id: string }>(
+          "SELECT user_id::text AS id FROM staff_users WHERE is_owner LIMIT 1 FOR UPDATE",
+        );
+        if (existingOwner.rows[0]) {
+          throw new AppError(
+            409,
+            "OWNER_ALREADY_EXISTS",
+            "The protected Owner account has already been activated",
+          );
+        }
+      }
+
+      const duplicate = await client.query<{ id: string }>(
+        `SELECT id::text
+           FROM users
+          WHERE account_type='staff'
+            AND email_normalized=$1
+            AND deleted_at IS NULL
+          LIMIT 1
+          FOR UPDATE`,
+        [grant.email_normalized],
+      );
+      if (duplicate.rows[0]) {
+        throw new AppError(
+          409,
+          "STAFF_ACCOUNT_ALREADY_EXISTS",
+          "This dashboard account has already been activated",
+        );
+      }
+
+      userId = randomUUID();
+      await client.query(
+        `INSERT INTO users (
+           id, account_type, email, email_normalized, password_hash,
+           status, email_verified_at, must_change_password, last_login_at
+         ) VALUES ($1,'staff',$2,$3,NULL,'active',now(),false,now())`,
+        [userId, grant.email, grant.email_normalized],
+      );
+      await client.query(
+        `INSERT INTO staff_users (
+           user_id, display_name, is_owner, mfa_required, created_by
+         ) VALUES ($1,$2,$3,false,$4::uuid)`,
+        [userId, grant.display_name, grant.is_owner, grant.invited_by],
+      );
+      await this.assignRole(client, userId, grant.is_owner ? "Owner" : "Staff");
+
+      if (!grant.is_owner) {
+        const permissionKeys = Array.isArray(grant.permission_keys)
+          ? [...new Set(
+              grant.permission_keys
+                .map((value) => String(value || "").trim())
+                .filter(Boolean),
+            )]
+          : [];
+        if (permissionKeys.length) {
+          const valid = await client.query<{ id: string; key: string }>(
+            "SELECT id::text, key FROM permissions WHERE key = ANY($1::text[])",
+            [permissionKeys],
+          );
+          if (valid.rows.length !== permissionKeys.length) {
+            throw new AppError(
+              409,
+              "STAFF_ACCESS_PERMISSION_INVALID",
+              "One or more Staff permissions no longer exist",
+            );
+          }
+          for (const permission of valid.rows) {
+            await client.query(
+              `INSERT INTO user_permission_overrides (
+                 user_id, permission_id, allowed, granted_by
+               ) VALUES ($1,$2,true,$3::uuid)
+               ON CONFLICT (user_id, permission_id) DO UPDATE SET
+                 allowed=true,
+                 granted_by=EXCLUDED.granted_by,
+                 updated_at=now()`,
+              [userId, permission.id, grant.invited_by],
+            );
+          }
+        }
+      }
+
+      await client.query(
+        `UPDATE staff_invitations
+            SET status='claimed',
+                claimed_by=$2,
+                claimed_at=now(),
+                updated_at=now()
+          WHERE id=$1`,
+        [grant.id, userId],
+      );
+      activationAction = grant.is_owner
+        ? (method === "google" ? "OWNER_GOOGLE_ACCESS_ACTIVATED" : "OWNER_EMAIL_ACCESS_ACTIVATED")
+        : (method === "google" ? "STAFF_GOOGLE_ACCESS_ACTIVATED" : "STAFF_EMAIL_ACCESS_ACTIVATED");
+    }
+
+    const session = await this.issueSession(client, userId!, true, metadata);
+    await this.audit(
+      client,
+      "staff",
+      userId!,
+      activationAction,
+      "staff_users",
+      userId!,
+      metadata,
+      {
+        method,
+        emailHash: digest(`staff-email:${row.email_normalized}`, this.config.authPepper),
+      },
+    );
+    return session;
+  }
+
+  public async loginVerifiedStaffGoogle(
+    verifiedEmail: string,
+    metadata: RequestMetadata,
+  ): Promise<IssuedSession> {
+    const emailNormalized = normalizeEmail(verifiedEmail);
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        [`staff-email-login:${emailNormalized}`]);
+      const existing = await client.query<{ user_id: string }>(
+        `SELECT u.id::text AS user_id FROM users u
+         JOIN staff_users s ON s.user_id=u.id
+         WHERE u.account_type='staff' AND u.email_normalized=$1
+           AND u.deleted_at IS NULL FOR UPDATE OF u, s`, [emailNormalized]);
+      const userId = existing.rows[0]?.user_id ?? null;
+      const invitation = userId ? null : await client.query<{ id: string }>(
+        `SELECT id::text FROM staff_invitations
+         WHERE email_normalized=$1 AND access_mode='email_otp' AND status='pending'
+           AND (expires_at IS NULL OR expires_at > now())
+         ORDER BY is_owner DESC, created_at DESC LIMIT 1 FOR UPDATE`, [emailNormalized]);
+      const invitationId = invitation?.rows[0]?.id ?? null;
+      if (!userId && !invitationId) {
+        throw new AppError(403, "DASHBOARD_ACCESS_DENIED", "Dashboard access is not allowed");
+      }
+      const session = await this.activateVerifiedStaff(client, {
+        email_normalized: emailNormalized, staff_user_id: userId, invitation_id: invitationId,
+      }, metadata, "google");
+      await client.query("COMMIT");
+      return session;
+    } catch (error) {
+      await client.query("ROLLBACK");
       throw error;
     } finally {
       client.release();

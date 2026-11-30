@@ -99,7 +99,9 @@ for (const permission of ["contacts.manage", "customers.manage", "loyalty.manage
 assert(dashboard.includes('id="dart-admin-auth"'), "Dashboard auth gate HTML is missing");
 assert(dashboard.includes('id="dart-admin-email-form"'), "Dashboard email access form is missing");
 assert(dashboard.includes('id="dart-admin-code-form"'), "Dashboard email verification form is missing");
-assert(!dashboard.includes("Continue with Google"), "Dashboard must not present Google sign-in");
+assert(dashboard.includes('id="dart-admin-google"'), "Dashboard must present Google sign-in");
+assert(admin.includes("/api/v1/admin/auth/google/start"), "Dashboard Google sign-in must use the Staff server OAuth flow");
+assert(admin.includes("/api/v1/admin/auth/google/config"), "Dashboard must check server Google availability");
 assert(!dashboard.includes('id="dart-admin-login-form"'), "Staff dashboard must not expose the retired password login form");
 assert(!dashboard.includes('id="dart-admin-onboarding-password-form"'), "Staff dashboard must not expose password setup");
 assert(!dashboard.includes('id="dart-admin-mfa-form"'), "Staff dashboard must not expose TOTP setup");

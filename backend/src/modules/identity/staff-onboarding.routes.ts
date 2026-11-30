@@ -10,6 +10,8 @@ import { AppError } from "../../http/app-error.js";
 import { STAFF_CSRF_COOKIE_NAME, staffSessionCookieName } from "../../security/account-cookies.js";
 import type { IdentityService } from "./identity.service.js";
 import type { OutboxService } from "../outbox/outbox.service.js";
+import type { StaffGoogleAuthService } from "./staff-google-auth.service.js";
+import { randomToken } from "../../security/crypto.js";
 
 function limiter(config: object, scope: string) {
   return rateLimit({
@@ -77,8 +79,63 @@ export function createStaffOnboardingRouter(
   >,
   outbox?: OutboxService,
   logger?: Logger,
+  google?: StaffGoogleAuthService,
 ): Router {
   const router = Router();
+
+  const googleCookie = "dart_staff_google_browser";
+  const googleCookieOptions = {
+    httpOnly: true,
+    secure: config.nodeEnv === "production" || config.sessionCookieSameSite === "none",
+    sameSite: "lax" as const,
+    path: "/api/v1",
+  };
+  router.get("/admin/auth/google/config", (_request, response) => {
+    response.json({ enabled: google?.enabled() === true });
+  });
+  if (google) {
+    router.get("/admin/auth/google/start", limiter(config, "staff-google-start"), async (_request, response) => {
+      response.setHeader("Referrer-Policy", "no-referrer");
+      try {
+        const browserToken = randomToken();
+        const url = await google.start(browserToken);
+        response.cookie(googleCookie, browserToken, { ...googleCookieOptions, maxAge: 30 * 60_000 });
+        response.redirect(303, url);
+      } catch {
+        response.redirect(303, google.dashboardUrl("unavailable"));
+      }
+    });
+    const googleCallback = async (request: Request, response: Response) => {
+      response.setHeader("Referrer-Policy", "no-referrer");
+      response.clearCookie(googleCookie, googleCookieOptions);
+      try {
+        const body = z.object({
+          state: z.string().max(100), code: z.string().max(4096).optional(),
+          error: z.string().max(200).optional(),
+        }).parse(request.query);
+        const session = await google.complete(
+          body.state, String(request.cookies?.[googleCookie] || ""), body.error ? "" : body.code || "",
+          { requestId: String(request.id), ...(request.ip ? { ipAddress: request.ip } : {}),
+            ...(request.get("user-agent") ? { userAgent: request.get("user-agent")! } : {}) },
+        );
+        setCookies(response, config, session);
+        response.redirect(303, google.dashboardUrl());
+      } catch (error) {
+        const code = error instanceof AppError ? error.code : "";
+        const reason = code === "DASHBOARD_ACCESS_DENIED" ? "denied" :
+          code === "STAFF_GOOGLE_CANCELLED" ? "cancelled" :
+          code === "STAFF_GOOGLE_STATE_INVALID" ? "expired" : "failed";
+        response.redirect(303, google.dashboardUrl(reason));
+      }
+    };
+    router.get("/admin/auth/google/callback", limiter(config, "staff-google-callback"), googleCallback);
+    // Reuse Google's registered customer callback. Staff states are distinct,
+    // browser-bound and consumed by the Staff service; ordinary customer states pass through.
+    router.get("/auth/social/google/callback", (request, _response, next) => {
+      if (!String(request.query.state || "").startsWith("staff.")) return next("route");
+      next();
+    }, limiter(config, "staff-google-shared-callback"), googleCallback);
+  }
 
   async function startOrResend(request: Request, response: Response) {
     const body = z.object({ email: z.email().max(254) }).parse(request.body);

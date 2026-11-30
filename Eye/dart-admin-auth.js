@@ -18,6 +18,13 @@
   const resendButton = document.getElementById("dart-admin-resend");
   const changeEmailButton = document.getElementById("dart-admin-change-email");
   const logoutButton = document.getElementById("dart-admin-logout");
+  const googleButton = document.getElementById("dart-admin-google");
+  const returnUrl = new URL(location.href);
+  const googleError = returnUrl.searchParams.get("staff_google_error");
+  if (googleError) {
+    returnUrl.searchParams.delete("staff_google_error");
+    history.replaceState(null, "", returnUrl.pathname + returnUrl.search + returnUrl.hash);
+  }
 
   const HYDRATION_TIMEOUT_MS = 12_000;
   const STAFF_EMAIL_CACHE_KEY = "dart_staff_email";
@@ -313,6 +320,22 @@
     return error?.message || "Unable to verify dashboard access.";
   }
 
+  googleButton?.addEventListener("click", async () => {
+    googleButton.disabled = true;
+    status(emailForm, "جاري فتح تسجيل الدخول بجوجل…");
+    try {
+      await ensureApiCompatibility();
+      const config = await request("/api/v1/admin/auth/google/config");
+      if (config.enabled !== true) {
+        throw new Error("تسجيل الدخول بجوجل غير متاح حاليًا. يمكنك استخدام كود الإيميل.");
+      }
+      location.assign(`${API_BASE}/api/v1/admin/auth/google/start`);
+    } catch (error) {
+      status(emailForm, friendlyAuthError(error), true);
+      googleButton.disabled = false;
+    }
+  });
+
   emailForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!emailForm.checkValidity()) {
@@ -440,6 +463,16 @@
       }
       if (!error?.dartAuthHandled && isAuthFailure(error)) {
         clearAdminPrivateCache();
+      }
+      if (googleError) {
+        const messages = {
+          denied: "الحساب ده غير مسموح له يدخل الداشبورد أو تم إيقافه. اختار حساب مسموح له.",
+          cancelled: "تم إلغاء تسجيل الدخول بجوجل. تقدر تحاول تاني.",
+          expired: "طلب تسجيل الدخول انتهى أو اتفتح من متصفح مختلف. حاول تاني.",
+          unavailable: "تسجيل الدخول بجوجل غير متاح حاليًا. استخدم كود الإيميل.",
+          failed: "تعذر تسجيل الدخول بجوجل. حاول تاني أو استخدم كود الإيميل.",
+        };
+        status(emailForm, messages[googleError] || messages.failed, true);
       }
       emailForm.elements.email.focus();
     }

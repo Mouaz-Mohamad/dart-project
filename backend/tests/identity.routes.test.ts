@@ -221,11 +221,10 @@ describe("identity HTTP boundaries", () => {
     );
   });
 
-  it("does not expose retired Google, Staff password or Staff TOTP routes", async () => {
+  it("does not expose retired token exchange, Staff password or Staff TOTP routes", async () => {
     const application = app(fakeService());
 
     const responses = [
-      await request(application).get("/api/v1/admin/auth/google/config"),
       await request(application)
         .post("/api/v1/admin/auth/google/exchange")
         .send({ accessToken: "x".repeat(40) }),
@@ -244,6 +243,9 @@ describe("identity HTTP boundaries", () => {
       expect(response.status).toBe(404);
       expect(response.body.error.code).toBe("ROUTE_NOT_FOUND");
     }
+    const google = await request(application).get("/api/v1/admin/auth/google/config");
+    expect(google.status).toBe(200);
+    expect(google.body).toEqual({ enabled: false });
   });
 
   it("does not treat a public Supabase key as a Dart dashboard session", async () => {

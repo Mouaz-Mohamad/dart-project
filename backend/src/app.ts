@@ -16,6 +16,7 @@ import {
 import { createLogger } from "./config/logger.js";
 import { createDatabasePool, pingDatabase } from "./database/pool.js";
 import { applySetHomepageMigration, SET_HOMEPAGE_MIGRATION } from "./database/set-homepage-migration.js";
+import { StaffGoogleAuthService } from "./modules/identity/staff-google-auth.service.js";
 import { IdentityService } from "./modules/identity/identity.service.js";
 import { CustomerEmailAuthService } from "./modules/identity/customer-email-auth.service.js";
 import { CustomerEmailLinkService } from "./modules/identity/customer-email-link.service.js";
@@ -92,15 +93,11 @@ export function createRuntimeApplication(
   const customerEmailAuthService = new CustomerEmailAuthService(database, config, identityService);
   const customerEmailLinkService = new CustomerEmailLinkService(database, config);
   const customerPasskeyService = new CustomerPasskeyService(database, identityService, config);
-  const socialAuthService = new SocialAuthService(
-    database,
-    identityService,
-    loadSocialAuthConfig(source, {
-      port: config.port,
-      corsOrigins: config.corsOrigins,
-      authPepper: config.authPepper,
-    }),
-  );
+  const socialAuthConfig = loadSocialAuthConfig(source, {
+    port: config.port, corsOrigins: config.corsOrigins, authPepper: config.authPepper,
+  });
+  const socialAuthService = new SocialAuthService(database, identityService, socialAuthConfig);
+  const staffGoogleAuthService = new StaffGoogleAuthService(database, identityService, socialAuthConfig);
   const catalogService = new CatalogService(database);
   const catalogAssetService = new CatalogAssetService(database);
   const commerceService = new CommerceService(database);
@@ -144,6 +141,7 @@ export function createRuntimeApplication(
     customerEmailLinkService,
     customerPasskeyService,
     socialAuthService,
+    staffGoogleAuthService,
     catalogService,
     catalogAssetService,
     commerceService,

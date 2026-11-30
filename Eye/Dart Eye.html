@@ -46,12 +46,14 @@
         <form id="dart-admin-email-form" class="dart-admin-auth-view" novalidate>
           <h1 id="dart-admin-auth-title">Dart Eye</h1>
           <p>Owner or authorized Staff only.</p>
+          <button id="dart-admin-google" type="button">Continue with Google</button>
+          <p class="dart-admin-auth-note" dir="rtl">اختار حساب جوجل المسموح له، أو استخدم كود الإيميل.</p>
           <label>
             Email
             <input name="email" type="email" autocomplete="email" maxlength="254" required>
           </label>
           <button type="submit">Send verification code</button>
-          <p class="dart-admin-auth-note">No password. No Google login. Only emails allowed by the Owner can enter.</p>
+          <p class="dart-admin-auth-note">Only emails allowed by the Owner can enter.</p>
           <p class="dart-admin-auth-status" role="status" aria-live="polite"></p>
         </form>
 
@@ -3107,7 +3109,7 @@
     <script src="dart-shipping-ui.js?v=20261105-shipping-tabs-1"></script>
     <script src="dart-domain-state.js?v=20261105-independent-sessions"></script>
     <script src="../Js/dart-dialog.min.js"></script>
-    <script src="dart-admin-auth.js?v=20261105-independent-sessions"></script>
+    <script src="dart-admin-auth.js?v=20261130-google-staff"></script>
     <script src="dart-admin-notifications.js?v=20261110-broadcast-test" defer></script>
     <script src="dart.js?v=20261105-contrast-palette-loader-1"></script>
     <script src="dart-waiting.js"></script>

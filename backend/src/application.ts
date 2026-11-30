@@ -77,6 +77,8 @@ import type { CustomerNotificationService } from "./modules/notifications/notifi
 import { createChangeRouter } from "./modules/changes/change.routes.js";
 import type { ChangeFeed } from "./modules/changes/change-feed.js";
 
+import type { StaffGoogleAuthService } from "./modules/identity/staff-google-auth.service.js";
+
 export interface AppDependencies extends HealthDependencies {
   logger: Logger;
   changeFeed?: ChangeFeed;
@@ -85,6 +87,7 @@ export interface AppDependencies extends HealthDependencies {
   customerEmailLinkService?: CustomerEmailLinkService;
   customerPasskeyService?: CustomerPasskeyService;
   socialAuthService?: SocialAuthService;
+  staffGoogleAuthService?: StaffGoogleAuthService;
   catalogService?: CatalogService;
   catalogAssetService?: CatalogAssetService;
   commerceService?: CommerceService;
@@ -248,6 +251,16 @@ export function createApp(config: AppConfig, dependencies: AppDependencies): Exp
         dependencies.outboxService,
       ),
     );
+    app.use(
+      "/api/v1",
+      createStaffOnboardingRouter(
+        dependencies.identityService,
+        config,
+        dependencies.outboxService,
+        dependencies.logger,
+        dependencies.staffGoogleAuthService,
+      ),
+    );
     if (dependencies.socialAuthService) {
       app.use(
         "/api/v1",
@@ -258,15 +271,6 @@ export function createApp(config: AppConfig, dependencies: AppDependencies): Exp
         ),
       );
     }
-    app.use(
-      "/api/v1",
-      createStaffOnboardingRouter(
-        dependencies.identityService,
-        config,
-        dependencies.outboxService,
-        dependencies.logger,
-      ),
-    );
     app.use(
       "/api/v1",
       createStaffManagementRouter(
