@@ -23,7 +23,7 @@
         "src/dashboard/core/crm.js",
         "src/dashboard/core/filters.js",
         "src/dashboard/core/notifications.js",
-        "src/dashboard/core/birthdays.js",
+        "src/dashboard/core/birthday-loader.js",
         "src/dashboard/core/brand-analytics.js",
         "src/dashboard/core/record-editors.js",
         "src/dashboard/core/order-editor-search.js",
@@ -57,6 +57,14 @@
         "src/storefront/platform/account-navigation.js",
         "src/storefront/platform/lifecycle.js",
         "src/storefront/platform/public-api.js"
+      ]
+    },
+    {
+      "output": "Eye/dart-traffic-analytics.js",
+      "scope": "global",
+      "sources": [
+        "src/dashboard/core/birthdays.js",
+        "src/dashboard/traffic-analytics.js"
       ]
     }
   ]

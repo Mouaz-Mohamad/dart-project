@@ -5,7 +5,7 @@ const vm = require("node:vm");
 const { ROOT, readLayout, composeRuntime } = require("../scripts/build-source-runtime.cjs");
 
 const layout = readLayout();
-assert.deepEqual(layout.bundles.map((bundle) => bundle.output), ["Eye/dart.js", "Js/dart-platform.js"]);
+assert.deepEqual(layout.bundles.map((bundle) => bundle.output), ["Eye/dart.js", "Js/dart-platform.js", "Eye/dart-traffic-analytics.js"]);
 for (const bundle of layout.bundles) {
   const generated = composeRuntime(bundle);
   assert.equal(fs.readFileSync(path.join(ROOT, bundle.output), "utf8"), generated,

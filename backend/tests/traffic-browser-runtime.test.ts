@@ -7,17 +7,25 @@ import { describe, expect, it, vi } from "vitest";
 
 const platform = readFileSync(new URL("../../Js/dart-platform.js", import.meta.url), "utf8");
 const identitySource = platform.slice(platform.indexOf("  // BEGIN Website analytics identity"), platform.indexOf("  // END Website analytics identity."));
-const dashboardSource = readFileSync(new URL("../../Eye/dart-traffic-analytics.js", import.meta.url), "utf8");
+const dashboardSource = readFileSync(new URL("../../src/dashboard/traffic-analytics.js", import.meta.url), "utf8");
 
 function browserIdentity(options: { cookies?: boolean; throwingCookie?: boolean; storage?: boolean; initialCookie?: string } = {}) {
-  let cookie = options.initialCookie || "";
+  const cookies = new Map<string, string>();
+  if (options.initialCookie) {
+    const index = options.initialCookie.indexOf("=");
+    cookies.set(options.initialCookie.slice(0, index), options.initialCookie.slice(index + 1));
+  }
   let clock = Date.parse("2026-10-22T12:00:00Z");
   const storage = new Map<string, string>();
   const events: Array<{ body: { visitorId: string; sessionId: string; eventType: string } }> = [];
   const document = {};
   Object.defineProperty(document, "cookie", {
-    get() { if (options.throwingCookie) throw new Error("Cookies unavailable"); return cookie; },
-    set(value: string) { if (options.throwingCookie) throw new Error("Cookies unavailable"); if (options.cookies !== false) cookie = value.split(";")[0] || ""; },
+    get() { if (options.throwingCookie) throw new Error("Cookies unavailable"); return [...cookies].map(([key, value]) => `${key}=${value}`).join("; "); },
+    set(value: string) { if (options.throwingCookie) throw new Error("Cookies unavailable"); if (options.cookies !== false) {
+      const pair = value.split(";")[0] || "";
+      const index = pair.indexOf("=");
+      cookies.set(pair.slice(0, index), pair.slice(index + 1));
+    } },
   });
   function page() {
     return runInNewContext(`${identitySource}\n({ visitorId: ANALYTICS_VISITOR_ID, session: ensureAnalyticsSession, track: trackAnalyticsEvent })`, {
@@ -42,7 +50,8 @@ describe("guest identity lifecycle", () => {
     const next = browser.page();
     await next.track("visit");
     expect(next.visitorId).toBe(id);
-    expect(browser.events[1]?.body.sessionId).toBe(browser.events[0]?.body.sessionId);
+    expect(next.session().sessionId).toBe(browser.events[0]?.body.sessionId);
+    expect(browser.events).toHaveLength(1);
     browser.advance(31 * 60_000);
     await next.track("add_to_cart", {});
     expect(browser.events.slice(-2).map(event => event.body.eventType)).toEqual(["visit", "add_to_cart"]);
@@ -50,6 +59,21 @@ describe("guest identity lifecycle", () => {
     browser.clearTab();
     expect(browser.page().visitorId).toBe(id);
     expect(browser.events.every(event => event.body.visitorId === id)).toBe(true);
+  });
+
+  it("shares a visit across tabs and reopening, but re-identifies login without creating a new session", async () => {
+    const browser = browserIdentity();
+    const first = browser.page();
+    await first.track("visit");
+    const sessionId = browser.events[0]?.body.sessionId;
+    browser.clearTab();
+    const second = browser.page();
+    await second.track("visit");
+    expect(second.visitorId).toBe(first.visitorId);
+    expect(browser.events).toHaveLength(1);
+    await second.track("visit", { identify: true });
+    expect(browser.events).toHaveLength(2);
+    expect(browser.events[1]?.body.sessionId).toBe(sessionId);
   });
 
   it.each([{ cookies: false }, { throwingCookie: true }, { initialCookie: "dart_vid=%bad-encoding" }])(
@@ -84,7 +108,7 @@ describe("guest identity lifecycle", () => {
     cache({ id: "account-1" });
     cache({ id: "account-1" });
     cache(null);
-    expect(track).toHaveBeenCalledExactlyOnceWith("visit");
+    expect(track).toHaveBeenCalledExactlyOnceWith("visit", { identify: true });
   });
 });
 

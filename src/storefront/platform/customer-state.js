@@ -37,7 +37,7 @@
       serverPurchaseStats = null;
       // The server links this browser's guest history to the authenticated
       // account. The existing visit key makes this safe to repeat after login.
-      if (nextId) void trackAnalyticsEvent("visit");
+      if (nextId) void trackAnalyticsEvent("visit", { identify: true });
     }
     window.dispatchEvent?.(
       new CustomEvent("dart:customer-session-changed", { detail: { user: apiUserCache } }),

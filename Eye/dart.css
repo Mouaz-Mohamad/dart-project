@@ -1010,6 +1010,8 @@ section {
 /* 2. تنسيقات أعياد الميلاد */
 .bday-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 12px;
 }
@@ -2828,6 +2830,7 @@ body.dart-admin-locked > main {
   font-size: 10px;
   font-weight: 600;
 }
+.bday-header { flex-wrap: wrap; gap: 10px; }
 .bday-header > div:first-child {
   min-width: 0;
 }
@@ -3735,3 +3738,17 @@ body.dart-admin-locked > main {
   overflow-wrap: anywhere;
   line-height: 1.4;
 }
+
+/* Birthday display filter and message state. */
+#birthdayViewFilter {
+  min-height: 40px;
+  max-width: 100%;
+  border: 1px solid #dacbd0;
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: #fffaf3;
+  color: #6f1d2a;
+  font: inherit;
+}
+#birthdayViewFilter:focus-visible { outline: 2px solid #ab012b; outline-offset: 2px; }
+.bday-message-status { color: #6f1d2a; font-size: 12px; white-space: nowrap; }

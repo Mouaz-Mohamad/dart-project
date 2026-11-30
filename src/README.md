@@ -4,6 +4,7 @@ Edit the sources here. Browser URLs continue to use `Js/` and `Eye/`.
 
 | Source | Responsibility | Delivery file |
 | --- | --- | --- |
+| `dashboard/core/birthdays.js` + `dashboard/traffic-analytics.js` | Brand-only birthday widget and visitor analytics, loaded together | `Eye/dart-traffic-analytics.js` |
 | `dashboard/core/` | Existing dashboard state, renderers, workflows, editors and startup | `Eye/dart.js` |
 | `storefront/platform/` | Customer identity, analytics, cart, checkout, profile, rewards and startup | `Js/dart-platform.js` |
 | `dashboard/catalog-admin.js` | Versioned catalog record writes | `Eye/dart-catalog-admin.js` |

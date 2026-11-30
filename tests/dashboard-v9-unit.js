@@ -80,7 +80,8 @@ function loadSegment(startMarker, endMarker) {
   });
 }
 
-loadSegment("function dartCairoCalendar", "function renderTopClients");
+const birthdaySource = fs.readFileSync("src/dashboard/core/birthdays.js", "utf8");
+vm.runInContext(birthdaySource.slice(birthdaySource.indexOf("function dartCairoCalendar"), birthdaySource.indexOf("window.DartBirthdayWidget =")), context);
 
 context.customersData = [
   {
@@ -111,53 +112,17 @@ context.customersData = [
 
 const afterEight = new Date("2026-09-01T20:30:00+03:00");
 context.afterEight = afterEight;
-let batch = vm.runInContext("dartBirthdayMessageBatch(afterEight)", context);
-assert.equal(batch.open, true);
-assert.equal(batch.key, "2026-09-02");
-assert.deepEqual(
-  Array.from(batch.rows, (row) => row.clientId),
-  ["DR-1", "DR-2"],
-  "8 PM queue must include only tomorrow's unsent birthdays",
-);
-
-localStorage.setItem(
-  "dart_birthday_messages",
-  JSON.stringify([
-    {
-      customerRecordId: "customer-db-1",
-      clientId: "DR-1",
-      birthdayDate: "2026-09-02",
-    },
-  ]),
-);
-batch = vm.runInContext("dartBirthdayMessageBatch(afterEight)", context);
-assert.deepEqual(
-  Array.from(batch.rows, (row) => row.clientId),
-  ["DR-2"],
-  "a queued customer must disappear while unsent customers remain",
-);
-
-context.beforeEight = new Date("2026-09-01T19:30:00+03:00");
-batch = vm.runInContext("dartBirthdayMessageBatch(beforeEight)", context);
-assert.equal(batch.open, true, "birthday message list must remain visible before 8 PM Cairo");
-assert.equal(batch.key, "2026-09-01");
-assert.deepEqual(
-  Array.from(batch.rows, (row) => row.clientId),
-  ["DR-4"],
-  "before 8 PM the list must retain the batch opened the previous evening",
-);
-context.customersData.push({
-  id: "customer-db-5",
-  clientId: "DR-5",
-  clientName: "New Current Batch Customer",
-  birthday: "2000-09-01",
-});
-batch = vm.runInContext("dartBirthdayMessageBatch(beforeEight)", context);
-assert.deepEqual(
-  Array.from(batch.rows, (row) => row.clientId),
-  ["DR-4", "DR-5"],
-  "new matching customers must appear immediately without waiting for 8 PM",
-);
+let batch = vm.runInContext('dartBirthdayView("nearest", afterEight)', context);
+assert.equal(batch.key, "2026-09-01", "Display must stay on today after 8 PM");
+assert.deepEqual(Array.from(batch.rows, row => row.customer.clientId), ["DR-4"]);
+context.tomorrow = new Date("2026-09-02T12:00:00+03:00");
+batch = vm.runInContext('dartBirthdayView("today", tomorrow)', context);
+assert.deepEqual(Array.from(batch.rows, row => row.customer.clientId), ["DR-1", "DR-2"]);
+localStorage.setItem("dart_birthday_messages", JSON.stringify([
+  { customerRecordId: "customer-db-1", clientId: "DR-1", birthdayDate: "2026-09-02", outboxEventId: "queued" },
+]));
+batch = vm.runInContext('dartBirthdayView("today", tomorrow)', context);
+assert.equal(batch.rows.length, 2, "Queued customers remain in the displayed birthday count");
 
 loadSegment("function dartDeleteImpact", "function dartCustomerStats");
 

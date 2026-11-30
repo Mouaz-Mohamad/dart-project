@@ -2,6 +2,7 @@
   // PostgreSQL remains authoritative; these IDs only let the server distinguish people/sessions.
   const ANALYTICS_VISITOR_COOKIE = "dart_vid";
   const ANALYTICS_VISITOR_SESSION_KEY = "dart_analytics_visitor_id";
+  const ANALYTICS_SESSION_COOKIE = "dart_as";
   const ANALYTICS_SESSION_KEY = "dart_analytics_session_id";
   const ANALYTICS_SESSION_SEEN_KEY = "dart_analytics_session_seen_at";
   const ANALYTICS_SESSION_TIMEOUT_MS = 30 * 60 * 1000;
@@ -14,11 +15,14 @@
     return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
   };
   const validAnalyticsUuid = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ""));
-  const analyticsCookieValue = () => {
+  const analyticsCookieValue = (name = ANALYTICS_VISITOR_COOKIE) => {
     try {
-      return decodeURIComponent(document.cookie.match(/(?:^|;\s*)dart_vid=([^;]*)/)?.[1] || "");
+      return decodeURIComponent(document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`))?.[1] || "");
     } catch { return ""; }
   };
+  function writeAnalyticsCookie(name, value, maxAge = 1800) {
+    try { document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${maxAge}; Path=/; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`; } catch {}
+  }
   function readAnalyticsSessionValue(key) {
     try { return sessionStorage.getItem(key) || ""; } catch { return ""; }
   }
@@ -32,29 +36,35 @@
   const ANALYTICS_VISITOR_ID = validAnalyticsUuid(cookieVisitorId) ? cookieVisitorId
     : validAnalyticsUuid(sessionVisitorId) ? sessionVisitorId : uuidV4();
   writeAnalyticsSessionValue(ANALYTICS_VISITOR_SESSION_KEY, ANALYTICS_VISITOR_ID);
-  try {
-    const secure = location.protocol === "https:" ? "; Secure" : "";
-    document.cookie = `${ANALYTICS_VISITOR_COOKIE}=${encodeURIComponent(ANALYTICS_VISITOR_ID)}; Max-Age=31536000; Path=/; SameSite=Lax${secure}`;
-  } catch {}
+  writeAnalyticsCookie(ANALYTICS_VISITOR_COOKIE, ANALYTICS_VISITOR_ID, 31536000);
   let ANALYTICS_SESSION_ID = "";
   let analyticsLastSeen = 0;
 
   function ensureAnalyticsSession() {
-    const storedSessionId = readAnalyticsSessionValue(ANALYTICS_SESSION_KEY) || ANALYTICS_SESSION_ID;
-    const lastSeen = Number(readAnalyticsSessionValue(ANALYTICS_SESSION_SEEN_KEY) || analyticsLastSeen);
+    const sharedSession = analyticsCookieValue(ANALYTICS_SESSION_COOKIE).split(".");
+    const sharedValid = validAnalyticsUuid(sharedSession[0]) && Number(sharedSession[1]) > 0;
+    const storedSessionId = sharedValid ? sharedSession[0] : readAnalyticsSessionValue(ANALYTICS_SESSION_KEY) || ANALYTICS_SESSION_ID;
+    const lastSeen = Number(sharedValid ? sharedSession[1] : readAnalyticsSessionValue(ANALYTICS_SESSION_SEEN_KEY) || analyticsLastSeen);
     const currentTime = Date.now();
     const started =
       !validAnalyticsUuid(storedSessionId) ||
       !lastSeen ||
       currentTime - lastSeen > ANALYTICS_SESSION_TIMEOUT_MS;
     ANALYTICS_SESSION_ID = started ? uuidV4() : storedSessionId;
-    if (started) writeAnalyticsSessionValue(ANALYTICS_SESSION_KEY, ANALYTICS_SESSION_ID);
+    writeAnalyticsSessionValue(ANALYTICS_SESSION_KEY, ANALYTICS_SESSION_ID);
+    writeAnalyticsCookie(ANALYTICS_SESSION_COOKIE, `${ANALYTICS_SESSION_ID}.${currentTime}`);
     analyticsLastSeen = currentTime;
     writeAnalyticsSessionValue(ANALYTICS_SESSION_SEEN_KEY, String(currentTime));
     return { sessionId: ANALYTICS_SESSION_ID, started };
   }
 
+  function analyticsVisitWasRecorded(sessionId) {
+    if (analyticsCookieValue("dart_av") === sessionId) return true;
+    return readAnalyticsSessionValue("dart_analytics_recorded_visit") === sessionId;
+  }
+
   async function sendAnalyticsEvent(eventType, detail, sessionId) {
+    if (eventType === "visit" && !detail.identify && analyticsVisitWasRecorded(sessionId)) return;
     await apiRequest("/api/v1/analytics/events", {
       method: "POST",
       body: {
@@ -71,15 +81,25 @@
         ...(detail.reservationId ? { reservationId: String(detail.reservationId) } : {}),
       },
     });
+    if (eventType === "visit") {
+      writeAnalyticsSessionValue("dart_analytics_recorded_visit", sessionId);
+      writeAnalyticsCookie("dart_av", sessionId);
+    }
   }
 
   async function trackAnalyticsEvent(eventType, detail = {}) {
     try {
-      const session = ensureAnalyticsSession();
-      if (session.started && eventType !== "visit") {
-        await sendAnalyticsEvent("visit", {}, session.sessionId);
-      }
-      await sendAnalyticsEvent(eventType, detail, session.sessionId);
+      const send = async () => {
+        const session = ensureAnalyticsSession();
+        if (session.started && eventType !== "visit") {
+          await sendAnalyticsEvent("visit", {}, session.sessionId);
+        }
+        await sendAnalyticsEvent(eventType, detail, session.sessionId);
+      };
+      // Same-origin tabs share their visit, including simultaneous first opens.
+      const locks = typeof navigator !== "undefined" ? navigator.locks : null;
+      if (locks) await locks.request("dart-analytics-session", send);
+      else await send();
     } catch {
       // Analytics is best-effort and must never block navigation, cart or checkout.
     }

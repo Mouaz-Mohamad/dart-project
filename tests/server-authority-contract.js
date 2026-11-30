@@ -97,12 +97,12 @@ assert.match(
   "size chart changes must wait for server persistence",
 );
 assert.match(
-  dashboardRuntime,
+  read("Eye/dart-traffic-analytics.js"),
   /DartAdminApi\.request\(["']\/api\/v1\/admin\/messaging\/birthdays["']/,
   "birthday messages must use the transactional messaging command",
 );
 assert.match(
-  dashboardRuntime,
+  read("Eye/dart-traffic-analytics.js"),
   /\["birthday_messages","message_queue"\].*hydrateDomain/,
   "birthday projections must rehydrate after the command succeeds",
 );

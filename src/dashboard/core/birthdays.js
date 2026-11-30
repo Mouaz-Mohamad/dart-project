@@ -1,3 +1,5 @@
+(function installDartBirthdayWidget() {
+"use strict";
 function dartCairoCalendar(reference = new Date()) {
   return Object.fromEntries(
     new Intl.DateTimeFormat("en-GB", {
@@ -27,70 +29,67 @@ function dartBirthdayMonthDay(value) {
     ? { month: parsed.getMonth() + 1, day: parsed.getDate() }
     : null;
 }
-function dartBirthdayMessageBatch(reference = new Date()) {
+// Display dates are independent of the server-authorized WhatsApp send window.
+function dartBirthdayView(mode = "nearest", reference = new Date()) {
   const cairo = dartCairoCalendar(reference);
-  const targetOffset = cairo.hour >= 20 ? 1 : 0;
-  const targetDate = new Date(
-      Date.UTC(cairo.year, cairo.month - 1, cairo.day + targetOffset),
-    ),
-    target = {
-      year: targetDate.getUTCFullYear(),
-      month: targetDate.getUTCMonth() + 1,
-      day: targetDate.getUTCDate(),
-    },
-    key = `${target.year}-${String(target.month).padStart(2, "0")}-${String(target.day).padStart(2, "0")}`,
-    history = window.DartState?.read?.("dart_birthday_messages", []) || [],
-    all = customersData.filter(dartIsActive).filter((customer) => {
-      const birthday = dartBirthdayMonthDay(customer.birthday);
-      return (
-        birthday &&
-        birthday.day === target.day &&
-        birthday.month === target.month
-      );
-    }),
-    sent = new Set(
-      history
-        .filter((row) => row.birthdayDate === key && Boolean(row.outboxEventId))
-        .flatMap((row) => [String(row.customerRecordId || ""), String(row.clientId || "")]),
-    ),
-    rows = all.filter(
-      (customer) =>
-        !sent.has(String(customer.id)) && !sent.has(String(customer.clientId)),
-    );
-  return { open: true, key, target, all, rows };
+  const today = Date.UTC(cairo.year, cairo.month - 1, cairo.day);
+  const candidates = customersData.filter(dartIsActive).flatMap((customer) => {
+    const birthday = dartBirthdayMonthDay(customer.birthday);
+    if (!birthday || birthday.month < 1 || birthday.month > 12 || birthday.day < 1 || birthday.day > 31) return [];
+    // Feb 29 uses its next actual calendar occurrence, rather than silently
+    // moving a customer's birthday to another day in non-leap years.
+    for (let year = cairo.year; year <= cairo.year + 8; year += 1) {
+      const date = new Date(Date.UTC(year, birthday.month - 1, birthday.day));
+      if (date.getUTCMonth() + 1 !== birthday.month || date.getUTCDate() !== birthday.day) continue;
+      if (date.getTime() >= today) return [{ customer, time: date.getTime(), key: date.toISOString().slice(0, 10) }];
+    }
+    return [];
+  });
+  const target = mode === "today" ? today : candidates.reduce((min, row) => Math.min(min, row.time), Infinity);
+  const rows = candidates.filter((row) => row.time === target);
+  return { rows, key: rows[0]?.key || new Date(today).toISOString().slice(0, 10), days: Number.isFinite(target) ? Math.round((target - today) / 86400000) : null };
 }
 function renderBirthdayWidget() {
   const feed = document.getElementById("birthday-feed");
   if (!feed) return;
-  const batch = dartBirthdayMessageBatch(),
-    rows = batch.rows,
-    label = document.getElementById("birthdayWindowLabel"),
-    send = document.getElementById("sendBdayBtn");
-  if (label)
-    label.textContent = batch.key;
-  if (!batch.all.length)
-    feed.innerHTML =
-      '<div class="dart-empty-state">No birthdays today.</div>';
-  else if (!rows.length)
-    feed.innerHTML =
-      '<div class="dart-empty-state dart-birthday-all-sent">All birthday messages in this list have been queued.</div>';
-  else
-    feed.innerHTML = rows
-      .map(
-        (c) =>
-          `<div class="bday-item overflow" data-client-id="${dartEsc(c.id)}" data-birthday-date="${dartEsc(batch.key)}"><input type="checkbox" class="bday-checkbox"><span class="bday-date w100">${dartEsc(c.birthday)}</span><span class="bday-name w150">${dartEsc(c.clientName)}</span><span class="bday-age w100">${dartEsc(dartClientAgeLabel(c.birthday))}</span><span class="bday-phone w100">${dartEsc(c.phone1)}</span><span class="orders w100">${dartCurrentMonthlyOrders(c.clientId)} Order</span><span class="from w100">${dartEsc(c.governorate || c.country || "-")}</span></div>`,
-      )
-      .join("");
-  if (send) send.disabled = !rows.length || Boolean(send.dataset.saving);
+  const filter = document.getElementById("birthdayViewFilter");
+  if (filter && !filter.dataset.dartBound) {
+    filter.dataset.dartBound = "1";
+    filter.addEventListener("change", renderBirthdayWidget);
+  }
+  const selected = new Set([...feed.querySelectorAll(".bday-checkbox:checked")]
+    .map((box) => box.closest("[data-client-id]"))
+    .filter(Boolean).map((row) => `${row.dataset.birthdayDate}:${row.dataset.clientId}`));
+  const view = dartBirthdayView(filter?.value || "nearest");
+  const cairo = dartCairoCalendar();
+  const today = new Date(Date.UTC(cairo.year, cairo.month - 1, cairo.day));
+  const todayKey = today.toISOString().slice(0, 10);
+  today.setUTCDate(today.getUTCDate() + 1);
+  const sendAllowed = view.key === todayKey || (view.key === today.toISOString().slice(0, 10) && cairo.hour >= 20);
+  const history = window.DartState?.read?.("dart_birthday_messages", []) || [];
+  const sent = new Set(history.filter((row) => row.birthdayDate === view.key && Boolean(row.outboxEventId))
+    .flatMap((row) => [String(row.customerRecordId || ""), String(row.clientId || "")]));
+  const label = document.getElementById("birthdayWindowLabel");
+  const send = document.getElementById("sendBdayBtn");
+  if (filter) filter.disabled = Boolean(send?.dataset.saving);
+  if (label) label.textContent = `${view.key} · ${view.rows.length} عميل${view.days > 0 ? ` · بعد ${view.days} يوم` : ""}`;
+  if (!view.rows.length) feed.innerHTML = `<div class="dart-empty-state">${filter?.value === "today" ? "مفيش أعياد ميلاد النهارده." : "مفيش تواريخ ميلاد مسجلة للعملاء."}</div>`;
+  else feed.innerHTML = view.rows.map(({ customer: c }) => {
+    const queued = sent.has(String(c.id)) || sent.has(String(c.clientId));
+    const status = queued ? "الرسالة مجدولة" : sendAllowed ? "جاهز للجدولة" : "موعد قادم";
+    return `<div class="bday-item overflow" data-client-id="${dartEsc(c.id)}" data-birthday-date="${dartEsc(view.key)}"><input type="checkbox" class="bday-checkbox" aria-label="اختيار ${dartEsc(c.clientName)}" ${queued || !sendAllowed ? "disabled" : selected.has(`${view.key}:${c.id}`) ? "checked" : ""}><span class="bday-date w100">${dartEsc(c.birthday)}</span><span class="bday-name w150">${dartEsc(c.clientName)}</span><span class="bday-age w100">${dartEsc(dartClientAgeLabel(c.birthday))}</span><span class="bday-phone w100">${dartEsc(c.phone1)}</span><span class="orders w100">${dartCurrentMonthlyOrders(c.clientId)} Order</span><span class="from w100">${dartEsc(c.governorate || c.country || "-")}</span><span class="bday-message-status">${status}</span></div>`;
+  }).join("");
+  const boxes = [...feed.querySelectorAll(".bday-checkbox:not(:disabled)")];
+  if (send) send.disabled = !boxes.length || Boolean(send.dataset.saving);
   const master = document.getElementById("selectAllBirthdays");
   if (master) {
-    master.disabled = !rows.length;
-    master.checked = false;
-    master.indeterminate = false;
-    const boxes = [...feed.querySelectorAll(".bday-checkbox")];
-    master.onchange = () => boxes.forEach((b) => (b.checked = master.checked));
+    master.disabled = !boxes.length;
+    const selectedCount = boxes.filter((box) => box.checked).length;
+    master.checked = boxes.length > 0 && selectedCount === boxes.length;
+    master.indeterminate = selectedCount > 0 && selectedCount < boxes.length;
+    master.onchange = () => boxes.forEach((box) => (box.checked = master.checked));
     feed.onchange = () => {
-      const checked = boxes.filter((b) => b.checked).length;
+      const checked = boxes.filter((box) => box.checked).length;
       master.checked = boxes.length > 0 && checked === boxes.length;
       master.indeterminate = checked > 0 && checked < boxes.length;
     };
@@ -104,7 +103,7 @@ function setupBirthdayMessageActions() {
   send.dataset.dartBirthdayBound="1";
   send.addEventListener("click",async()=>{
     if(send.dataset.saving)return;
-    const selected=[...document.querySelectorAll("#birthday-feed .bday-checkbox:checked")].map(box=>box.closest("[data-client-id]")).filter(Boolean);
+    const selected=[...document.querySelectorAll("#birthday-feed .bday-checkbox:checked:not(:disabled)")].map(box=>box.closest("[data-client-id]")).filter(Boolean);
     if(!selected.length){window.DartDialog.alert("Select at least one customer.");return;}
     send.dataset.saving="1";send.disabled=true;
     try {
@@ -120,3 +119,8 @@ function setupBirthdayMessageActions() {
 }
 /* END Brand — birthday message queue action */
 
+
+window.DartBirthdayWidget = { render: renderBirthdayWidget, setup: setupBirthdayMessageActions };
+setupBirthdayMessageActions();
+renderBirthdayWidget();
+})();
