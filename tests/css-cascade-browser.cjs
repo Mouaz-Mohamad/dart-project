@@ -190,6 +190,10 @@ async function initialize(page, origin, file, phase) {
     document.getElementById('productQuantityOffer')?.remove();
     document.getElementById('productRelatedModels')?.remove();
     document.getElementById('modal-related-models')?.closest('.form-group')?.remove();
+    // The requested birthday filter intentionally changes this widget's header.
+    // birthday-widget-browser.cjs checks its delivered controls at five widths;
+    // keep all other Brand widgets in the legacy CSS equivalence comparison.
+    document.getElementById('birthdayViewFilter')?.closest('.widget-card')?.remove();
     // These newly introduced Settings surfaces have no pre-feature CSS baseline.
     // infrastructure-settings-browser.cjs checks their real delivered markup,
     // responsive geometry, brand text colors and interactions at all five widths.

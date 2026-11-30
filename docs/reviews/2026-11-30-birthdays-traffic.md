@@ -71,6 +71,15 @@ with small core delegates. This adds no request and keeps Home/core size limits.
 | Tests | Pass / CI pending | Birthday dates/counts, invalid/leap dates, Cairo boundary, guest/account/logout, shared tabs, reset and preserved history; Chromium runs in CI. |
 | Secrets | Pass | No credentials or account data committed or exposed to the browser. |
 
+## Release-check correction
+
+The full post-composition backend run exposed one existing retry regression that
+still extracted the birthday handler from the old core bundle. It now extracts
+from the composed Brand script and retains all double-click, failure and retry
+assertions. The CSS equivalence suite excludes only the intentionally changed
+birthday card, whose actual controls and five-width behavior have dedicated
+Chromium coverage; all other Brand surfaces remain in the comparison.
+
 ## Manual acceptance
 
 1. Open Brand; compare Nearest and Today, including an empty Today and a future

@@ -270,7 +270,7 @@ describe("shared route counters", () => {
 });
 describe("birthday action browser behavior", () => {
     it("prevents a double click, displays failure, and allows a retry without writing a fake queue", async () => {
-        const source = await readFile(new URL("../../Eye/dart.js", import.meta.url), "utf8");
+        const source = await readFile(new URL("../../Eye/dart-traffic-analytics.js", import.meta.url), "utf8");
         const action = source.split("/* BEGIN Brand — birthday message queue action */")[1]!.split("/* END Brand — birthday message queue action */")[0]!;
         let click: () => Promise<void> = async () => { }, reject: (error: Error) => void = () => { };
         const button = { dataset: {} as Record<string, string>, disabled: false, addEventListener: (_name: string, handler: () => Promise<void>) => { click = handler; } };
