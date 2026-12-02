@@ -766,7 +766,8 @@ const server = http.createServer((request, response) => {
       assert.equal(await page.evaluate(()=>window.DartCatalog.models()[0].selling),150);
     }else{
       assert.equal(await hidden('#items .add-btn'),true);
-      await page.locator('#models .add-btn').evaluate(button=>button.click());
+      assert.equal(await page.locator('#models [data-set-add]').isHidden(),true,'Set creation stays hidden without sets.manage');
+      await page.locator('#models .add-btn').first().evaluate(button=>button.click());
       assert.equal(await page.locator('#model-modal').evaluate(node=>node.classList.contains('active')),false);
       assert.equal(stockWrites.length,0);
     }

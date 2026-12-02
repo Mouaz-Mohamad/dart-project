@@ -26,13 +26,16 @@
 
   function dashboardControls() {
     const section=root.document.getElementById("models");
-    const toolbar=[...(section?.children||[])].find(node=>node.matches?.(".first.filter-bar"));
-    const second=[...(section?.children||[])].find(node=>node.matches?.(".second"));
-    const modelTable=[...(section?.children||[])].find(node=>node.matches?.(".cont-titel")&&!node.matches?.("[data-sets-admin-panel]"));
+    // Production keeps the toolbar and table inside .dart-models-workspace.
+    // Fall back to the section itself for older markup and focused fixtures.
+    const workspace=[...(section?.children||[])].find(node=>node.matches?.(".dart-models-workspace"))||section;
+    const toolbar=[...(workspace?.children||[])].find(node=>node.matches?.(".first.filter-bar"));
+    const second=[...(workspace?.children||[])].find(node=>node.matches?.(".second"));
+    const modelTable=[...(workspace?.children||[])].find(node=>node.matches?.(".cont-titel")&&!node.matches?.("[data-sets-admin-panel]"));
     const selects=[...(toolbar?.querySelectorAll?.("select")||[])];
     const byKey=(key,index)=>toolbar?.querySelector?.(`[data-filter-key="${key}"]`)||selects[index]||null;
     return {
-      section,toolbar,second,modelTable,
+      section,workspace,toolbar,second,modelTable,
       search:toolbar?.querySelector?.(".search-box input")||null,
       category:byKey("category",0),status:byKey("status",1),priceRange:byKey("priceRange",2),
       archive:toolbar?.querySelector?.('[data-filter-key="archive"]')||null,

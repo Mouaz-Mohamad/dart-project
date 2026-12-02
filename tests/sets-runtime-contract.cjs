@@ -111,6 +111,7 @@ documentListeners.get("DOMContentLoaded")();
 assert.equal(runtimeWindow.DartPlatform.__dartSetsReserveWrapped, true, "Deferred Set boot must install the reservation bridge once DartPlatform is ready");
 assert.notEqual(runtimeWindow.renderCart, originalRenderCart, "Deferred Set boot must install grouped cart rendering once renderCart is ready");
 
+assert(admin.includes('node.matches?.(".dart-models-workspace")'), "Sets admin must locate the real Models workspace wrapper before its toolbar and table");
 assert(admin.includes('setsButton.dataset.modelSetView="sets"'), "Models section must expose the Sets view inside the shared second bar");
 assert(admin.includes('dashboardControls()'), "Models / Sets must share the existing Models dashboard controls");
 assert(admin.includes('controls.second.insertBefore(modelsButton,controls.remove)') && admin.includes('controls.second.insertBefore(setsButton,controls.remove)'), "Models / Sets toggles must live in the existing second bar before Delete");
