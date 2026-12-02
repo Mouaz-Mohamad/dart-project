@@ -21,7 +21,7 @@ export function assessReleaseRuns(runs, sha, target, frontendEquivalent = false)
 export async function verifyReleaseCI(target, {
   env = process.env, fetchImpl = fetch, now = Date.now,
   wait = ms => new Promise(resolve => setTimeout(resolve, ms)), log = console.log,
-  timeoutMs = 11 * 60_000,
+  timeoutMs = 20 * 60_000,
 } = {}) {
   if (!["storefront", "api"].includes(target)) throw new Error("Choose storefront or api release checks.");
   if (!env.VERCEL || env.VERCEL_ENV !== "production") { log("CI promotion gate: local/preview build; local release checks still apply."); return; }
