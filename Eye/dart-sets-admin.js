@@ -1,2 +1,447 @@
-/* source-sha256:26b6296efe8ed3f8ab50e9bee068fb7e83174808650fc9cee83e9666303d18c3; terser:5.44.0 */
-!function(e){"use strict";if(!e?.document||e.__dartSetsAdmin)return;e.__dartSetsAdmin=!0;const t=e=>String(e??"").replace(/[&<>'"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[e])),a=e=>`${(Math.max(0,Number(e)||0)/100).toLocaleString("en-EG",{maximumFractionDigits:2})} EGP`;let n=!1,s=[],i=null,o=null,r="models";const d=new Set,l=6e5;let c=0,m=null,u=!1,p=0,g="";function h(t){return!0===e.DartAdminAccess?.can?.(t)}function v(){return h("sets.read")&&!0===e.DartAdminHydration?.ready&&!e.document.body.classList.contains("dart-admin-locked")}function b(t){try{return e.DartCatalog?.model?.(String(t||"").trim())||null}catch{return null}}function S(t,a={}){return e.DartSets?.request?.(t,a)??e.DartAdminApi?.request?.(t,a)}function f(e,t,a=!1){const n=e?.querySelector?.("[data-set-form-status]");n&&(n.textContent=t||"",n.classList.toggle("is-error",Boolean(a)))}function y(){const t=e.document.getElementById("models"),a=[...t?.children||[]].find(e=>e.matches?.(".first.filter-bar")),n=[...t?.children||[]].find(e=>e.matches?.(".second")),s=[...t?.children||[]].find(e=>e.matches?.(".cont-titel")&&!e.matches?.("[data-sets-admin-panel]")),i=[...a?.querySelectorAll?.("select")||[]],o=(e,t)=>a?.querySelector?.(`[data-filter-key="${e}"]`)||i[t]||null;return{section:t,toolbar:a,second:n,modelTable:s,search:a?.querySelector?.(".search-box input")||null,category:o("category",0),status:o("status",1),priceRange:o("priceRange",2),archive:a?.querySelector?.('[data-filter-key="archive"]')||null,add:a?.querySelector?.(".add-btn")||null,remove:n?.querySelector?.(".delete-btn")||null}}function w(t){return e.DartCatalog?.norm?.(t)??String(t??"").trim().toLocaleLowerCase()}function E(t){return(t.components||[]).every(t=>function(t){const a=e.DartCatalog;return a?.items?a.items().filter(e=>w(e.modelId)===w(t)&&!1!==a.active?.(e)&&"in stock"===w(e.status)).length:0}(t.modelId)>=Math.max(1,Number(t.quantity)||1))}function x(){const e=y(),t=String(e.search?.value||"").trim().toLocaleLowerCase(),a=e.category?.value||"all",n=e.status?.value||"",i=e.priceRange?.value||"",o=e.archive?.value||"active";let r=[...s];return t&&(r=r.filter(e=>function(e){const t=[e.setId,e.name,e.description,e.category||"Sets"];return(e.components||[]).forEach(e=>{const a=b(e.modelId);t.push(e.modelId,e.name,a?.name,a?.category)}),t.filter(Boolean).join(" ").toLocaleLowerCase()}(e).includes(t))),"active"===o?r=r.filter(e=>!e.isArchived):"archived"===o&&(r=r.filter(e=>e.isArchived)),a&&"all"!==a&&(r=r.filter(e=>"sets"===w(a)||(e.components||[]).some(e=>w(b(e.modelId)?.category)===w(a)))),n&&"all"!==n&&(r=r.filter(e=>"out-of-stock"===n?!E(e):Boolean(e.active))),i&&"all"!==i&&(r=r.filter(e=>{const t=Math.max(0,Number(e.pricing?.finalMinor)||0)/100;return"0-500"===i?t<=500:"500-1000"===i?t>500&&t<=1e3:t>1e3})),r}function I(t=x()){const a=e.document.querySelector("[data-set-select-all]");if(!a)return;const n=t.filter(e=>!e.isArchived),s=n.filter(e=>d.has(String(e.setId))).length;a.checked=n.length>0&&s===n.length,a.indeterminate=s>0&&s<n.length,a.disabled=0===n.length}function D(e){const t=y(),a=t.section?.querySelector?.("[data-sets-admin-panel]");r="sets"===e?"sets":"models";const n="sets"===r;if(t.section?.setAttribute("data-model-set-view",r),t.second?.querySelectorAll?.("[data-model-set-view]").forEach(e=>{const t=e.dataset.modelSetView===r;e.classList.toggle("is-active",t),e.setAttribute("aria-pressed",String(t))}),t.modelTable&&(t.modelTable.hidden=n),a&&(a.hidden=!n),t.add){const e="1"===t.add.dataset.dartSetsOriginalHidden;t.add.hidden=n?e||!h("sets.manage"):e}n&&$(!1)}function q(){const t=y(),a=t.section;if(!a||a.querySelector("[data-sets-admin-panel]"))return;if(!(t.toolbar&&t.second&&t.modelTable&&t.add&&t.remove))return;t.add.dataset.dartSetsOriginalHidden=t.add.hidden?"1":"0";const n=e.document.createElement("button");n.type="button",n.className="dart-model-set-view-btn is-active",n.dataset.modelSetView="models",n.setAttribute("aria-pressed","true"),n.textContent="Models";const i=e.document.createElement("button");i.type="button",i.className="dart-model-set-view-btn",i.dataset.modelSetView="sets",i.setAttribute("aria-pressed","false"),i.textContent="Sets",t.second.insertBefore(n,t.remove),t.second.insertBefore(i,t.remove);const l=e.document.createElement("div");l.className="cont-titel dart-sets-admin-panel",l.dataset.setsAdminPanel="1",l.hidden=!0,l.innerHTML=`<div class="title-name dart-set-title-name"><input type="checkbox" data-set-select-all aria-label="Select visible Sets"><div class="w200 dart-set-action-heading"><h2>Action</h2>${h("sets.manage")?'<button type="button" data-set-settings title="Set discount settings" aria-label="Set discount settings"><i class="bx bx-cog"></i></button>':""}</div><h2 class="w100">Photo</h2><h2 class="w150">ID Set</h2><h2 class="w150">Set Name</h2><h2 class="w150">Category</h2><h2 class="w200">Description</h2><h2 class="w150">Available</h2><h2 class="w150">Total Items</h2><h2 class="w150">Cost</h2><h2 class="w150">Separate Selling</h2><h2 class="w150">Set Price</h2><h2 class="w150">Discount %</h2><h2 class="w150">Discounted price</h2><h2 class="w300">Components</h2><h2 class="w150">Status</h2><h2 class="w150">Date</h2></div><div data-set-rows></div><div class="dart-sets-empty" data-set-empty hidden>No Sets yet.</div>`,t.modelTable.insertAdjacentElement("afterend",l);const m=e.document.createElement("p");m.dataset.setLoadStatus="1",m.className="dart-sets-load-status",m.setAttribute("role","status"),m.hidden=!0,l.querySelector("[data-set-rows]").before(m),t.second.addEventListener("click",e=>{const t=e.target.closest("[data-model-set-view]");t&&D(t.dataset.modelSetView)}),t.add.addEventListener("click",e=>{"sets"===r&&(e.preventDefault(),e.stopImmediatePropagation(),h("sets.manage")&&O())},!0),t.remove.addEventListener("click",t=>{"sets"===r&&(t.preventDefault(),t.stopImmediatePropagation(),async function(){if(!h("sets.manage"))return;const t=x().filter(e=>!e.isArchived&&d.has(String(e.setId)));if(!t.length)return;if(!await(e.DartDialog?.confirm?.(`Archive ${t.length} selected Set${1===t.length?"":"s"}?`)))return;const a=y().remove;a&&(a.disabled=!0);A();const n=[];try{for(const e of t)try{await S(`/api/v1/admin/sets/${encodeURIComponent(e.setId)}/state`,{method:"POST",body:{action:"archive",expectedVersion:Number(e.version)}}),d.delete(String(e.setId))}catch(t){n.push(`${e.setId}: ${t.message||"Failed"}`)}u=!1,await $(),n.length&&await(e.DartDialog?.alert?.(`Some Sets could not be archived:\n${n.join("\n")}`))}finally{a&&(a.disabled=!1)}}())},!0);const p=()=>{"sets"===r&&M()};t.toolbar.addEventListener("input",p),t.toolbar.addEventListener("change",p),l.addEventListener("change",e=>{if(e.target.matches("[data-set-select-all]"))return e.stopPropagation(),x().filter(e=>!e.isArchived).forEach(t=>e.target.checked?d.add(String(t.setId)):d.delete(String(t.setId))),void M();const t=e.target.closest("[data-set-select]");t&&(t.checked?d.add(String(t.dataset.setSelect)):d.delete(String(t.dataset.setSelect)),I())},!0),l.addEventListener("click",t=>{if(t.target.closest("[data-set-retry]"))return void $();if(t.target.closest("[data-set-settings]"))return void async function(){const t=c;try{const e=await S("/api/v1/admin/sets/settings");if(t!==c||!v()||!h("sets.manage"))return;o=e?.settings||{}}catch(a){return void(t===c&&v()&&await(e.DartDialog?.alert?.(a.message||"Unable to load Set discount settings.")))}let a=e.document.getElementById("dartSetSettingsModal");a||(a=e.document.createElement("section"),a.id="dartSetSettingsModal",a.className="dart-admin-set-modal",a.hidden=!0,a.innerHTML='<form class="dart-set-settings-dialog"><button type="button" class="dart-admin-set-close" data-settings-close>&times;</button><p>SETS / DISCOUNTS</p><h2>Set Discount Fallbacks</h2><p>Set discount always wins. If a Set has no own discount, Birthday is checked, then Dart Card. Campaigns never apply to Sets.</p><label>Birthday Discount on Sets %<input name="birthday" type="number" min="0" max="100" step="0.01" required></label><label>Dart Card Discount on Sets %<input name="card" type="number" min="0" max="100" step="0.01" required></label><p data-set-form-status class="dart-set-form-status"></p><div class="dart-set-form-actions"><button type="button" data-settings-close>Cancel</button><button type="submit" class="add-btn">Save</button></div></form>',e.document.body.appendChild(a),a.querySelectorAll("[data-settings-close]").forEach(e=>e.addEventListener("click",()=>{a.hidden=!0})),a.querySelector("form").addEventListener("submit",e=>{!async function(e){e.preventDefault();const t=e.currentTarget;try{const e=await S("/api/v1/admin/sets/settings",{method:"PUT",body:{expectedVersion:Number(o.version),birthdayPercent:Number(t.elements.birthday.value),dartCardPercent:Number(t.elements.card.value)}});o=e?.settings||o,t.closest("#dartSetSettingsModal").hidden=!0}catch(e){f(t,e.message||"Unable to save Set discounts.",!0)}}(e)}));a.querySelector("[name='birthday']").value=Number(o.birthdayPercent??10),a.querySelector("[name='card']").value=Number(o.dartCardPercent??10),a.hidden=!1}();const a=t.target.closest("[data-set-id]");if(!a)return;const n=s.find(e=>String(e.setId)===String(a.dataset.setId));n&&(t.target.closest("[data-set-view]")?O(n,!0):t.target.closest("[data-set-edit]")?O(n,!1):t.target.closest("[data-set-state]")&&async function(t){if(!h("sets.manage"))return;const a=t.isArchived?"restore":"archive",n=await(e.DartDialog?.confirm?.(`${"archive"===a?"Archive":"Restore"} Set ${t.setId}?`));if(!n)return;A();try{await S(`/api/v1/admin/sets/${encodeURIComponent(t.setId)}/state`,{method:"POST",body:{action:a,expectedVersion:Number(t.version)}}),d.delete(String(t.setId)),u=!1,await $()}catch(t){await(e.DartDialog?.alert?.(t.message||"Unable to update Set state."))}}(n))}),h("sets.read")||(i.hidden=!0),D("models")}function A(){++c,m=null,p=0}function L(t,a=!1){const n=e.document.querySelector("[data-set-load-status]");if(n&&(n.hidden=!t,n.classList.toggle("is-error",a),n.textContent=t,a)){const t=e.document.createElement("button");t.type="button",t.dataset.setRetry="1",t.textContent="Retry",n.append(" ",t)}}async function $(t=!0){if(!v())return;if(m)return m;if(!t&&u&&Date.now()-p<l)return s;const a=++c,n=e.document.querySelector("[data-set-rows]");!u&&n&&(n.innerHTML='<div class="dart-sets-loading">Loading Sets…</div>'),L(u?"Updating Sets…":"");const i=(async()=>{try{const e=await S("/api/v1/admin/sets");if(a!==c||!v())return;s=Array.isArray(e?.sets)?e.sets:[],u=!0,p=Date.now();const t=new Set(s.filter(e=>!e.isArchived).map(e=>String(e.setId)));[...d].forEach(e=>{t.has(e)||d.delete(e)}),M(),L("")}catch(e){if(a!==c||!v())return;401!==e?.status&&403!==e?.status||(s=[],u=!1,d.clear()),!u&&n&&n.replaceChildren(),L(`Unable to ${u?"update":"load"} Sets.${u?" Showing the previous results.":""}`,!0)}finally{a===c&&(m=null)}})();return m=i,i}function M(){const n=e.document.querySelector("[data-set-rows]"),s=e.document.querySelector("[data-set-empty]");if(!n)return;const i=x();n.replaceChildren(),s&&(s.hidden=i.length>0),i.forEach(s=>{const i=s.pricing||{},o=E(s),r=Boolean(s.isArchived),l=e.document.createElement("div");l.className=`model-row ${r?"row-deleted":"row-normal"} dart-set-row`,l.dataset.setId=s.setId;const c=s.createdAt?new Date(s.createdAt).toLocaleDateString("en-GB"):"-";l.innerHTML=`<input type="checkbox" class="model-checkbox" data-set-select="${t(s.setId)}" ${d.has(String(s.setId))?"checked":""} ${r?"disabled":""}><div class="w200 button row-action-btns">${h("sets.manage")?`<button type="button" class="action-btn btn-delete" data-set-state title="${r?"Restore":"Archive"}"><i class="bx ${r?"bx-revision":"bx-minus-circle"}"></i></button><button type="button" class="action-btn btn-edit" data-set-edit title="Edit"><i class="bx bx-edit"></i></button>`:""}<button type="button" class="action-btn" data-set-view title="View"><i class="bx bx-show"></i></button></div><div class="w100"><img src="${t(function(t){if(Array.isArray(t.images)&&t.images[0])return t.images[0];const a=t.components?.[0],n=a?b(a.modelId):null,s=e.DartCatalog?.colors?.(n)?.find(e=>!1!==e.active)?.name||"";return e.DartCatalog?.cover?.(n,s)||"../Photos/logo-1to1.png"}(s))}" class="product-img model-img" alt="${t(s.name)}"></div><span class="text-item w150">${t(s.setId)}</span><span class="text-item w150">${t(s.name)}</span><span class="text-item w150">Sets</span><span class="text-item w200">${t(s.description||"-")}</span><span class="text-item w150 ${o?"status-active":"dart-set-out-of-stock"}">${o?"Available":"Out of stock"}</span><span class="text-item w150">${Number(s.pieceCount)||0}</span><span class="text-item w150">${void 0===i.costTotalMinor?"Restricted":a(i.costTotalMinor)}</span><span class="text-item w150">${a(i.componentsSellingTotalMinor)}</span><span class="text-item w150">${a(i.basePriceMinor)}</span><span class="text-item w150">${Math.round(Number(i.discountPercent)||0)}%</span><span class="text-item w150">${a(i.finalMinor)}</span><span class="text-item w300">${t(function(e){return(e.components||[]).map(e=>{const t=b(e.modelId),a=Math.max(1,Number(e.quantity)||1);return`${t?.name||e.name||e.modelId}${a>1?` × ${a}`:""}`}).join(", ")||"-"}(s))}</span><span class="text-item w150">• ${r?"Archived":s.active?"Active":"Inactive"}</span><span class="text-item w150">${t(c)}</span>`,n.appendChild(l)}),I(i)}function C(){let t=e.document.getElementById("dartSetAdminModal");if(t)return t;t=e.document.createElement("section"),t.id="dartSetAdminModal",t.className="dart-admin-set-modal",t.hidden=!0,t.setAttribute("role","dialog"),t.setAttribute("aria-modal","true"),t.innerHTML='<form class="dart-admin-set-dialog" data-set-form><button type="button" class="dart-admin-set-close" data-set-close aria-label="Close">&times;</button><div class="dart-admin-set-title"><div><p>MODELS / SETS</p><h2 data-set-form-title>Add Set</h2></div><span data-set-cost-warning hidden>Selling Below Cost</span></div><div class="dart-set-form-grid"><label>Set ID<input name="setId" required maxlength="120" pattern="[A-Za-z0-9_-]+" placeholder="SET-001"></label><label>Set Name<input name="name" required maxlength="160"></label><label class="is-wide">Description<textarea name="description" rows="3" maxlength="4000"></textarea></label>\n      <label class="is-wide">Short Description\n        <textarea name="shortDescription" rows="2" maxlength="280" placeholder="A short description for the homepage Set card"></textarea>\n      </label>\n      <label>Show on Homepage\n        <select name="showOnHomepage"><option value="false">Hidden</option><option value="true">Visible</option></select>\n      </label>\n      <label>Homepage Order\n        <input name="homepageOrder" type="number" min="0" max="9999" step="1" value="0">\n        <small>Lower numbers appear first.</small>\n      </label>\n      <label class="is-wide">Set Images<input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple><small>Uploaded Set images are stored once. Existing model images remain referenced from their Models.</small></label></div><section class="dart-set-builder"><div class="dart-set-builder-head"><div><h3>Set Items</h3><p>Type an existing Model ID. Use Quantity when the same design appears more than once.</p></div><button type="button" data-set-component-add>+ Add Item</button></div><div data-set-component-list></div></section><div class="dart-set-pricing-editor"><label>Set Price (EGP)<input name="basePrice" type="number" min="0" step="0.01" required></label><label>Set Discount %<input name="discount" type="number" min="0" max="100" step="0.01" value="0"></label><div class="dart-set-price-summary" data-set-summary></div></div><div class="dart-set-existing-images" data-set-existing-images></div><p class="dart-set-form-status" data-set-form-status role="status"></p><div class="dart-set-form-actions"><button type="button" data-set-close>Cancel</button><button type="submit" class="add-btn" data-set-save>Save Set</button></div></form>',e.document.body.appendChild(t),t.querySelectorAll("[data-set-close]").forEach(e=>e.addEventListener("click",B)),t.addEventListener("click",e=>{e.target===t&&B()});const a=t.querySelector("[data-set-form]");return a.querySelector("[data-set-component-add]").addEventListener("click",()=>{N(),H()}),a.addEventListener("input",e=>{e.target.matches("input[name='basePrice'],input[name='discount'],[data-set-model-id],[data-set-quantity]")&&H()}),a.addEventListener("submit",t=>{!async function(t){t.preventDefault();const a=t.currentTarget;if(!a.checkValidity())return a.reportValidity();const n=T();if(!n.length)return f(a,"Add at least one valid Model ID.",!0);const s=n.find(e=>!b(e.modelId));if(s)return f(a,`Model ${s.modelId} does not exist in the current catalog.`,!0);const o=k();if(o.pieces>100)return f(a,"A Set can contain at most 100 physical pieces.",!0);if(o.margin<0){if(!await(e.DartDialog?.confirm?.(`Final Set price is ${Math.abs(o.margin).toLocaleString("en-EG")} EGP below current real cost. Save this Owner override?`)))return}const r=a.querySelector("[data-set-save]");r.disabled=!0,f(a,"Saving Set…"),A();try{const t=await async function(t){const a=[];for(const n of t){const t=await(e.DartCatalog?.saveImage?.(n));t?.url&&a.push(t.url)}return a}([...a.elements.images.files]),s=[...i?.images||[],...t];if("true"===a.elements.showOnHomepage.value&&!s.length)return f(a,"Upload a Set image before showing it on the homepage.",!0);const r={name:a.elements.name.value.trim(),description:a.elements.description.value.trim(),shortDescription:a.elements.shortDescription.value.trim(),showOnHomepage:"true"===a.elements.showOnHomepage.value,homepageOrder:Number(a.elements.homepageOrder.value)||0,basePriceMinor:Math.round(100*o.base),discountPercent:o.discount,images:s,components:n};i?await S(`/api/v1/admin/sets/${encodeURIComponent(i.setId)}`,{method:"PUT",body:{...r,expectedVersion:Number(i.version)}}):await S("/api/v1/admin/sets",{method:"POST",body:{setId:a.elements.setId.value.trim(),...r}}),B(),u=!1,await $()}catch(e){f(a,e.message||"Unable to save Set.",!0)}finally{r.disabled=!1}}(t)}),t}function N(a={}){const n=e.document.querySelector("#dartSetAdminModal [data-set-component-list]");if(!n)return;const s=e.document.createElement("div");s.className="dart-set-component-admin",s.innerHTML=`<label>Model ID<input type="text" data-set-model-id required value="${t(a.modelId||"")}" placeholder="HD-001"></label><label>Quantity<input type="number" data-set-quantity min="1" max="20" value="${Math.max(1,Number(a.quantity)||1)}"></label><div class="dart-set-model-preview" data-set-model-preview></div><button type="button" data-set-component-remove aria-label="Remove item"><i class="bx bx-trash"></i></button>`;const i=s.querySelector("[data-set-model-id]");i.addEventListener("input",()=>P(s)),i.addEventListener("blur",()=>P(s)),s.querySelector("[data-set-component-remove]").addEventListener("click",()=>{s.remove(),n.children.length||N(),H()}),n.appendChild(s),P(s)}function P(a){const n=String(a.querySelector("[data-set-model-id]")?.value||"").trim(),s=b(n),i=a.querySelector("[data-set-model-preview]");if(!n)return i.textContent="Enter Model ID",void(i.className="dart-set-model-preview");if(!s)return i.textContent="Model not found",void(i.className="dart-set-model-preview is-error");const o=e.DartCatalog?.cover?.(s,e.DartCatalog?.colors?.(s)?.find(e=>!1!==e.active)?.name||"")||"../Photos/logo-1to1.png";i.className="dart-set-model-preview is-valid",i.innerHTML=`<img src="${t(o)}" alt=""><div><strong>${t(s.name||n)}</strong><small>Cost ${void 0===s.cost?"Restricted":Number(s.cost).toLocaleString("en-EG")} EGP · Selling ${Number(s.selling||0).toLocaleString("en-EG")} EGP</small></div>`,H()}function T(){return[...e.document.querySelectorAll("#dartSetAdminModal .dart-set-component-admin")].map(e=>({modelId:String(e.querySelector("[data-set-model-id]")?.value||"").trim(),quantity:Math.max(1,Math.trunc(Number(e.querySelector("[data-set-quantity]")?.value)||1))})).filter(e=>e.modelId)}function k(){const t=e.document.querySelector("#dartSetAdminModal [data-set-form]"),a=T();let n=0,s=0;a.forEach(e=>{const t=b(e.modelId);n+=Number(t?.cost||0)*e.quantity,s+=Number(t?.selling||0)*e.quantity});const i=Math.max(0,Number(t?.elements.basePrice?.value)||0),o=Math.max(0,Math.min(100,Number(t?.elements.discount?.value)||0)),r=Math.max(0,i*(1-o/100));return{cost:n,separate:s,base:i,discount:o,final:r,margin:r-n,pieces:a.reduce((e,t)=>e+t.quantity,0)}}function H(){const t=e.document.getElementById("dartSetAdminModal");if(!t)return;const a=k(),n=t.querySelector("[data-set-summary]"),s=t.querySelector("[data-set-cost-warning]");n.innerHTML=`<div><span>Real Cost</span><strong>${a.cost.toLocaleString("en-EG")} EGP</strong></div><div><span>Separate Selling</span><strong>${a.separate.toLocaleString("en-EG")} EGP</strong></div><div><span>Set Base</span><strong>${a.base.toLocaleString("en-EG")} EGP</strong></div><div><span>Set Discount</span><strong>${a.discount}%</strong></div><div><span>Final Set Price</span><strong>${a.final.toLocaleString("en-EG")} EGP</strong></div><div class="${a.margin<0?"is-loss":"is-profit"}"><span>${a.margin<0?"Loss":"Margin"}</span><strong>${Math.abs(a.margin).toLocaleString("en-EG")} EGP</strong></div>`;const i=["finance.read","finance.manage","finance.view_cost"].some(e=>h(e));i||(n.firstElementChild.querySelector("strong").textContent="Restricted",n.lastElementChild.hidden=!0),s.hidden=!(i&&a.margin<0)}function O(t=null,a=!1){const n=C(),s=n.querySelector("[data-set-form]");i=t,s.reset(),s.elements.setId.disabled=Boolean(t),s.elements.setId.value=t?.setId||"",s.elements.name.value=t?.name||"",s.elements.description.value=t?.description||"",s.elements.basePrice.value=(Number(t?.pricing?.basePriceMinor)||0)/100||"",s.elements.discount.value=Number(t?.pricing?.discountPercent)||0,s.elements.shortDescription.value=t?.shortDescription||"",s.elements.showOnHomepage.value=!0===t?.showOnHomepage?"true":"false",s.elements.homepageOrder.value=Number(t?.homepageOrder)||0,n.querySelector("[data-set-form-title]").textContent=a?`Set ${t?.setId||""}`:t?`Edit ${t.setId}`:"Add Set";n.querySelector("[data-set-component-list]").replaceChildren(),(t?.components?.length?t.components:[{}]).forEach(N);const o=n.querySelector("[data-set-existing-images]");o.replaceChildren(),(t?.images||[]).forEach(a=>{const n=e.document.createElement("img");n.src=a,n.alt=t?.name||"Set image",o.appendChild(n)}),[...s.elements].forEach(e=>{"setId"!==e.name&&(e.disabled=a&&!e.matches("[data-set-close]"))}),s.querySelector("[data-set-component-add]").disabled=a,s.querySelectorAll("[data-set-component-remove]").forEach(e=>e.disabled=a),s.querySelector("[data-set-save]").hidden=a,H(),f(s,""),n.hidden=!1,e.document.body.classList.add("dart-admin-set-modal-open")}function B(){const t=e.document.getElementById("dartSetAdminModal");t&&(t.hidden=!0),e.document.body.classList.contains("dart-admin-set-modal-open")&&e.document.body.classList.remove("dart-admin-set-modal-open"),i=null}function G(){if(!e.DartSets||!e.DartAdminApi||!0!==e.DartAdminHydration?.ready)return;n||(n=!0,q());const t=["sets.read","sets.manage","finance.read","finance.manage","finance.view_cost"].map(h).join(":");t!==g&&(R(),g=t),function(){if(!n)return;const e=y(),t=e.second?.querySelector?.('[data-model-set-view="sets"]'),a=v();if(t&&(t.hidden=!a),"sets"!==r||a||D("models"),"sets"===r&&e.add){const t="1"===e.add.dataset.dartSetsOriginalHidden;e.add.hidden=t||!h("sets.manage")}}(),v()?$(!1):R()}function R(){A(),s=[],u=!1,o=null,g="",d.clear(),B(),e.document.getElementById("dartSetAdminModal")?.remove(),e.document.querySelector("[data-set-rows]")?.replaceChildren(),L(""),e.document.getElementById("dartSetSettingsModal")?.remove(),n&&D("models");const t=y().second?.querySelector('[data-model-set-view="sets"]');t&&(t.hidden=!0)}e.addEventListener("dart:admin-authenticated",G),e.addEventListener("dart:admin-logged-out",R),e.addEventListener("dart:sets-client-ready",G),new e.MutationObserver(()=>{e.document.body.classList.contains("dart-admin-locked")&&R()}).observe(e.document.body,{attributes:!0,attributeFilter:["class"]}),e.addEventListener("dart:server-change",t=>{const a=t.detail;(a?.reconcile||"version"===a?.scope&&"sets"===a.name)&&(A(),!e.document.hidden&&"sets"===r&&y().section?.classList.contains("active-section")&&$(!0))}),e.setInterval(()=>{!1===e.DartBackgroundPolicy?.allows?.()||e.DartChanges?.active||e.document.hidden||"sets"!==r||!y().section?.classList.contains("active-section")||$(!1)},l),!0===e.DartAdminHydration?.ready&&G()}("undefined"!=typeof window?window:globalThis);
+/* source-sha256:pending-build; terser:5.44.0 */
+// DART CODE GUIDE | src/dashboard/sets-admin.js (builds Eye/dart-sets-admin.js)
+// Additive Dart Eye Sets management. Existing Models UI and catalog behavior remain intact.
+(function (root) {
+  "use strict";
+  if (!root?.document || root.__dartSetsAdmin) return;
+  root.__dartSetsAdmin = true;
+
+  const esc = (value) => String(value ?? "").replace(/[&<>'"]/g, (char) => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;",
+  })[char]);
+  const money = (minor) => `${(Math.max(0,Number(minor)||0)/100).toLocaleString("en-EG",{maximumFractionDigits:2})} EGP`;
+  let initialized=false, rows=[], editRecord=null, settingsCache=null, currentView="models";
+  const selectedSetIds=new Set();
+  const freshnessMs=600000;
+  let listGeneration=0, pendingList=null, loaded=false, loadedAt=0, accessKey="";
+
+  function can(permission) { return root.DartAdminAccess?.can?.(permission) === true; }
+  function readable() { return can("sets.read") && root.DartAdminHydration?.ready===true && !root.document.body.classList.contains("dart-admin-locked"); }
+  function model(modelId) { try { return root.DartCatalog?.model?.(String(modelId||"").trim()) || null; } catch { return null; } }
+  function api(path, options={}) { return root.DartSets?.request?.(path,options) ?? root.DartAdminApi?.request?.(path,options); }
+
+  function setStatus(form,message,error=false) {
+    const node=form?.querySelector?.("[data-set-form-status]"); if (!node) return;
+    node.textContent=message||""; node.classList.toggle("is-error",Boolean(error));
+  }
+
+  function dashboardControls() {
+    const section=root.document.getElementById("models");
+    const toolbar=[...(section?.children||[])].find(node=>node.matches?.(".first.filter-bar"));
+    const second=[...(section?.children||[])].find(node=>node.matches?.(".second"));
+    const modelTable=[...(section?.children||[])].find(node=>node.matches?.(".cont-titel")&&!node.matches?.("[data-sets-admin-panel]"));
+    const selects=[...(toolbar?.querySelectorAll?.("select")||[])];
+    const byKey=(key,index)=>toolbar?.querySelector?.(`[data-filter-key="${key}"]`)||selects[index]||null;
+    return {
+      section,toolbar,second,modelTable,
+      search:toolbar?.querySelector?.(".search-box input")||null,
+      category:byKey("category",0),status:byKey("status",1),priceRange:byKey("priceRange",2),
+      archive:toolbar?.querySelector?.('[data-filter-key="archive"]')||null,
+      add:toolbar?.querySelector?.(".add-btn")||null,
+      remove:second?.querySelector?.(".delete-btn")||null,
+    };
+  }
+
+  function norm(value) { return root.DartCatalog?.norm?.(value) ?? String(value??"").trim().toLocaleLowerCase(); }
+
+  function availableItemCount(modelId) {
+    const catalog=root.DartCatalog;
+    if(!catalog?.items)return 0;
+    return catalog.items().filter(item=>
+      norm(item.modelId)===norm(modelId)&&
+      catalog.active?.(item)!==false&&
+      norm(item.status)==="in stock"
+    ).length;
+  }
+
+  function setAvailable(row) {
+    return (row.components||[]).every(component=>availableItemCount(component.modelId)>=Math.max(1,Number(component.quantity)||1));
+  }
+
+  function setSearchText(row) {
+    const parts=[row.setId,row.name,row.description,row.category||"Sets"];
+    (row.components||[]).forEach(component=>{
+      const m=model(component.modelId);
+      parts.push(component.modelId,component.name,m?.name,m?.category);
+    });
+    return parts.filter(Boolean).join(" ").toLocaleLowerCase();
+  }
+
+  function filteredRows() {
+    const controls=dashboardControls(), q=String(controls.search?.value||"").trim().toLocaleLowerCase();
+    const category=controls.category?.value||"all", status=controls.status?.value||"", priceRange=controls.priceRange?.value||"", archive=controls.archive?.value||"active";
+    let visible=[...rows];
+    if(q) visible=visible.filter(row=>setSearchText(row).includes(q));
+    if(archive==="active") visible=visible.filter(row=>!row.isArchived);
+    else if(archive==="archived") visible=visible.filter(row=>row.isArchived);
+    if(category&&category!=="all") visible=visible.filter(row=>{
+      if(norm(category)==="sets") return true;
+      return (row.components||[]).some(component=>norm(model(component.modelId)?.category)===norm(category));
+    });
+    if(status&&status!=="all") visible=visible.filter(row=>status==="out-of-stock"?!setAvailable(row):Boolean(row.active));
+    if(priceRange&&priceRange!=="all") visible=visible.filter(row=>{
+      const price=Math.max(0,Number(row.pricing?.finalMinor)||0)/100;
+      return priceRange==="0-500"?price<=500:priceRange==="500-1000"?price>500&&price<=1000:price>1000;
+    });
+    return visible;
+  }
+
+  function syncSetHeaderCheckbox(visible=filteredRows()) {
+    const header=root.document.querySelector("[data-set-select-all]"); if(!header)return;
+    const eligible=visible.filter(row=>!row.isArchived), selected=eligible.filter(row=>selectedSetIds.has(String(row.setId))).length;
+    header.checked=eligible.length>0&&selected===eligible.length;
+    header.indeterminate=selected>0&&selected<eligible.length;
+    header.disabled=eligible.length===0;
+  }
+
+  function setActiveView(view) {
+    const controls=dashboardControls(), panel=controls.section?.querySelector?.("[data-sets-admin-panel]");
+    currentView=view==="sets"?"sets":"models";
+    const sets=currentView==="sets";
+    controls.section?.setAttribute("data-model-set-view",currentView);
+    controls.second?.querySelectorAll?.("[data-model-set-view]").forEach(button=>{
+      const active=button.dataset.modelSetView===currentView;
+      button.classList.toggle("is-active",active); button.setAttribute("aria-pressed",String(active));
+    });
+    if(controls.modelTable) controls.modelTable.hidden=sets;
+    if(panel) panel.hidden=!sets;
+    if(controls.add){
+      const originalHidden=controls.add.dataset.dartSetsOriginalHidden==="1";
+      controls.add.hidden=sets?(originalHidden||!can("sets.manage")):originalHidden;
+    }
+    const setAdd=controls.toolbar?.querySelector?.("[data-set-add]");
+
+if(setAdd){
+  setAdd.hidden=!sets || !can("sets.manage");
+}
+    if(sets) void loadSets(false);
+  }
+
+  function installPanel() {
+    const controls=dashboardControls(), section=controls.section;
+    if(!section||section.querySelector("[data-sets-admin-panel]"))return;
+    if(!controls.toolbar||!controls.second||!controls.modelTable||!controls.add||!controls.remove)return;
+    controls.add.dataset.dartSetsOriginalHidden=controls.add.hidden?"1":"0";
+    const setAddButton=root.document.createElement("button");
+setAddButton.type="button";
+setAddButton.className=controls.add.className;
+setAddButton.dataset.setAdd="1";
+setAddButton.textContent="Add Set";
+setAddButton.hidden=true;
+
+controls.add.insertAdjacentElement("afterend",setAddButton);
+
+    const modelsButton=root.document.createElement("button");
+    modelsButton.type="button"; modelsButton.className="dart-model-set-view-btn is-active"; modelsButton.dataset.modelSetView="models"; modelsButton.setAttribute("aria-pressed","true"); modelsButton.textContent="Models";
+    const setsButton=root.document.createElement("button");
+    setsButton.type="button"; setsButton.className="dart-model-set-view-btn"; setsButton.dataset.modelSetView="sets"; setsButton.setAttribute("aria-pressed","false"); setsButton.textContent="Sets";
+    controls.second.insertBefore(modelsButton,controls.remove);
+    controls.second.insertBefore(setsButton,controls.remove);
+
+    const panel=root.document.createElement("div");
+    panel.className="cont-titel dart-sets-admin-panel"; panel.dataset.setsAdminPanel="1"; panel.hidden=true;
+    panel.innerHTML=`<div class="title-name dart-set-title-name"><input type="checkbox" data-set-select-all aria-label="Select visible Sets"><div class="w200 dart-set-action-heading"><h2>Action</h2>${can("sets.manage")?'<button type="button" data-set-settings title="Set discount settings" aria-label="Set discount settings"><i class="bx bx-cog"></i></button>':""}</div><h2 class="w100">Photo</h2><h2 class="w150">ID Set</h2><h2 class="w150">Set Name</h2><h2 class="w150">Category</h2><h2 class="w200">Description</h2><h2 class="w150">Available</h2><h2 class="w150">Total Items</h2><h2 class="w150">Cost</h2><h2 class="w150">Separate Selling</h2><h2 class="w150">Set Price</h2><h2 class="w150">Discount %</h2><h2 class="w150">Discounted price</h2><h2 class="w300">Components</h2><h2 class="w150">Status</h2><h2 class="w150">Date</h2></div><div data-set-rows></div><div class="dart-sets-empty" data-set-empty hidden>No Sets yet.</div>`;
+    controls.modelTable.insertAdjacentElement("afterend",panel);
+    const loadStatus=root.document.createElement("p");
+    loadStatus.dataset.setLoadStatus="1"; loadStatus.className="dart-sets-load-status"; loadStatus.setAttribute("role","status"); loadStatus.hidden=true;
+    panel.querySelector("[data-set-rows]").before(loadStatus);
+
+    controls.second.addEventListener("click",event=>{const button=event.target.closest("[data-model-set-view]");if(button)setActiveView(button.dataset.modelSetView);});
+    setAddButton.addEventListener("click",event=>{
+  event.preventDefault();
+
+  if(currentView==="sets" && can("sets.manage")){
+    openEditor();
+  }
+});
+    controls.add.addEventListener("click",event=>{if(currentView!=="sets")return;event.preventDefault();event.stopImmediatePropagation();if(can("sets.manage"))openEditor();},true);
+    controls.remove.addEventListener("click",event=>{if(currentView!=="sets")return;event.preventDefault();event.stopImmediatePropagation();void bulkArchiveSelected();},true);
+    const refreshFiltered=()=>{if(currentView==="sets")renderRows();};
+    controls.toolbar.addEventListener("input",refreshFiltered);
+    controls.toolbar.addEventListener("change",refreshFiltered);
+
+    panel.addEventListener("change",event=>{
+      if(event.target.matches("[data-set-select-all]")){
+        event.stopPropagation();
+        filteredRows().filter(row=>!row.isArchived).forEach(row=>event.target.checked?selectedSetIds.add(String(row.setId)):selectedSetIds.delete(String(row.setId)));
+        renderRows(); return;
+      }
+      const checkbox=event.target.closest("[data-set-select]"); if(!checkbox)return;
+      checkbox.checked?selectedSetIds.add(String(checkbox.dataset.setSelect)):selectedSetIds.delete(String(checkbox.dataset.setSelect));
+      syncSetHeaderCheckbox();
+    },true);
+    panel.addEventListener("click",event=>{
+      if(event.target.closest("[data-set-retry]")){void loadSets();return;}
+      if(event.target.closest("[data-set-settings]")){void openSettings();return;}
+      const rowNode=event.target.closest("[data-set-id]"); if(!rowNode)return;
+      const row=rows.find(item=>String(item.setId)===String(rowNode.dataset.setId)); if(!row)return;
+      if(event.target.closest("[data-set-view]")){openEditor(row,true);return;}
+      if(event.target.closest("[data-set-edit]")){openEditor(row,false);return;}
+      if(event.target.closest("[data-set-state]")) void toggleState(row);
+    });
+
+    if(!can("sets.read"))setsButton.hidden=true;
+    setActiveView("models");
+  }
+
+  function invalidateList() { ++listGeneration; pendingList=null; loadedAt=0; }
+  function showLoadStatus(text,error=false) {
+    const node=root.document.querySelector("[data-set-load-status]"); if(!node)return;
+    node.hidden=!text; node.classList.toggle("is-error",error); node.textContent=text;
+    if(error){const retry=root.document.createElement("button");retry.type="button";retry.dataset.setRetry="1";retry.textContent="Retry";node.append(" ",retry);}
+  }
+  async function loadSets(force=true) {
+    if(!readable())return;
+    if(pendingList)return pendingList;
+    if(!force&&loaded&&Date.now()-loadedAt<freshnessMs)return rows;
+    const current=++listGeneration;
+    const container=root.document.querySelector("[data-set-rows]");
+    if(!loaded&&container)container.innerHTML='<div class="dart-sets-loading">Loading Sets…</div>';
+    showLoadStatus(loaded?"Updating Sets…":"");
+    const promise=(async()=>{
+      try{
+        const payload=await api("/api/v1/admin/sets");
+        if(current!==listGeneration||!readable())return;
+        rows=Array.isArray(payload?.sets)?payload.sets:[]; loaded=true; loadedAt=Date.now();
+        const live=new Set(rows.filter(row=>!row.isArchived).map(row=>String(row.setId)));
+        [...selectedSetIds].forEach(id=>{if(!live.has(id))selectedSetIds.delete(id);});
+        renderRows(); showLoadStatus("");
+      }catch(error){
+        if(current!==listGeneration||!readable())return;
+        if(error?.status===401||error?.status===403){rows=[];loaded=false;selectedSetIds.clear();}
+        if(!loaded&&container)container.replaceChildren();
+        showLoadStatus(`Unable to ${loaded?"update":"load"} Sets.${loaded?" Showing the previous results.":""}`,true);
+      }finally{if(current===listGeneration)pendingList=null;}
+    })();
+    pendingList=promise; return promise;
+  }
+
+  function setImage(row){
+    if(Array.isArray(row.images)&&row.images[0])return row.images[0];
+    const first=row.components?.[0],m=first?model(first.modelId):null;
+    const color=root.DartCatalog?.colors?.(m)?.find(option=>option.active!==false)?.name||"";
+    return root.DartCatalog?.cover?.(m,color)||"../Photos/logo-1to1.png";
+  }
+
+  function setComponentsLabel(row){
+    return (row.components||[]).map(component=>{
+      const m=model(component.modelId), quantity=Math.max(1,Number(component.quantity)||1);
+      return `${m?.name||component.name||component.modelId}${quantity>1?` × ${quantity}`:""}`;
+    }).join(", ")||"-";
+  }
+
+  function renderRows() {
+    const container=root.document.querySelector("[data-set-rows]"),empty=root.document.querySelector("[data-set-empty]");if(!container)return;
+    const visible=filteredRows(); container.replaceChildren(); if(empty)empty.hidden=visible.length>0;
+    visible.forEach(row=>{
+      const pricing=row.pricing||{}, available=setAvailable(row), archived=Boolean(row.isArchived), node=root.document.createElement("div");
+      node.className=`model-row ${archived?"row-deleted":"row-normal"} dart-set-row`; node.dataset.setId=row.setId;
+      const created=row.createdAt?new Date(row.createdAt).toLocaleDateString("en-GB"):"-";
+      node.innerHTML=`<input type="checkbox" class="model-checkbox" data-set-select="${esc(row.setId)}" ${selectedSetIds.has(String(row.setId))?"checked":""} ${archived?"disabled":""}><div class="w200 button row-action-btns">${can("sets.manage")?`<button type="button" class="action-btn btn-delete" data-set-state title="${archived?"Restore":"Archive"}"><i class="bx ${archived?"bx-revision":"bx-minus-circle"}"></i></button><button type="button" class="action-btn btn-edit" data-set-edit title="Edit"><i class="bx bx-edit"></i></button>`:""}<button type="button" class="action-btn" data-set-view title="View"><i class="bx bx-show"></i></button></div><div class="w100"><img src="${esc(setImage(row))}" class="product-img model-img" alt="${esc(row.name)}"></div><span class="text-item w150">${esc(row.setId)}</span><span class="text-item w150">${esc(row.name)}</span><span class="text-item w150">Sets</span><span class="text-item w200">${esc(row.description||"-")}</span><span class="text-item w150 ${available?"status-active":"dart-set-out-of-stock"}">${available?"Available":"Out of stock"}</span><span class="text-item w150">${Number(row.pieceCount)||0}</span><span class="text-item w150">${pricing.costTotalMinor === undefined ? "Restricted" : money(pricing.costTotalMinor)}</span><span class="text-item w150">${money(pricing.componentsSellingTotalMinor)}</span><span class="text-item w150">${money(pricing.basePriceMinor)}</span><span class="text-item w150">${Math.round(Number(pricing.discountPercent)||0)}%</span><span class="text-item w150">${money(pricing.finalMinor)}</span><span class="text-item w300">${esc(setComponentsLabel(row))}</span><span class="text-item w150">• ${archived?"Archived":row.active?"Active":"Inactive"}</span><span class="text-item w150">${esc(created)}</span>`;
+      container.appendChild(node);
+    });
+    syncSetHeaderCheckbox(visible);
+  }
+
+  async function bulkArchiveSelected(){
+    if(!can("sets.manage"))return;
+    const selected=filteredRows().filter(row=>!row.isArchived&&selectedSetIds.has(String(row.setId))); if(!selected.length)return;
+    const accepted=await root.DartDialog?.confirm?.(`Archive ${selected.length} selected Set${selected.length===1?"":"s"}?`); if(!accepted)return;
+    const button=dashboardControls().remove; if(button)button.disabled=true;
+    invalidateList();
+    const failed=[];
+    try{
+      for(const row of selected){
+        try{await api(`/api/v1/admin/sets/${encodeURIComponent(row.setId)}/state`,{method:"POST",body:{action:"archive",expectedVersion:Number(row.version)}});selectedSetIds.delete(String(row.setId));}
+        catch(error){failed.push(`${row.setId}: ${error.message||"Failed"}`);}
+      }
+      loaded=false; await loadSets();
+      if(failed.length)await root.DartDialog?.alert?.(`Some Sets could not be archived:\n${failed.join("\n")}`);
+    }finally{if(button)button.disabled=false;}
+  }
+
+  async function toggleState(row) {
+    if(!can("sets.manage"))return;
+    const action=row.isArchived?"restore":"archive";
+    const accepted=await root.DartDialog?.confirm?.(`${action==="archive"?"Archive":"Restore"} Set ${row.setId}?`); if(!accepted)return;
+    invalidateList();
+    try{await api(`/api/v1/admin/sets/${encodeURIComponent(row.setId)}/state`,{method:"POST",body:{action,expectedVersion:Number(row.version)}});selectedSetIds.delete(String(row.setId));loaded=false;await loadSets();}
+    catch(error){await root.DartDialog?.alert?.(error.message||"Unable to update Set state.");}
+  }
+
+  function ensureEditor() {
+    let modal=root.document.getElementById("dartSetAdminModal"); if(modal)return modal;
+    modal=root.document.createElement("section"); modal.id="dartSetAdminModal"; modal.className="dart-admin-set-modal"; modal.hidden=true; modal.setAttribute("role","dialog"); modal.setAttribute("aria-modal","true");
+    modal.innerHTML=`<form class="dart-admin-set-dialog" data-set-form><button type="button" class="dart-admin-set-close" data-set-close aria-label="Close">&times;</button><div class="dart-admin-set-title"><div><p>MODELS / SETS</p><h2 data-set-form-title>Add Set</h2></div><span data-set-cost-warning hidden>Selling Below Cost</span></div><div class="dart-set-form-grid"><label>Set ID<input name="setId" required maxlength="120" pattern="[A-Za-z0-9_-]+" placeholder="SET-001"></label><label>Set Name<input name="name" required maxlength="160"></label><label class="is-wide">Description<textarea name="description" rows="3" maxlength="4000"></textarea></label>
+      <label class="is-wide">Short Description
+        <textarea name="shortDescription" rows="2" maxlength="280" placeholder="A short description for the homepage Set card"></textarea>
+      </label>
+      <label>Show on Homepage
+        <select name="showOnHomepage"><option value="false">Hidden</option><option value="true">Visible</option></select>
+      </label>
+      <label>Homepage Order
+        <input name="homepageOrder" type="number" min="0" max="9999" step="1" value="0">
+        <small>Lower numbers appear first.</small>
+      </label>
+      <label class="is-wide">Set Images<input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple><small>Uploaded Set images are stored once. Existing model images remain referenced from their Models.</small></label></div><section class="dart-set-builder"><div class="dart-set-builder-head"><div><h3>Set Items</h3><p>Choose existing models from your catalogue and set the quantity for each item.</p></div><button type="button" data-set-component-add>+ Add Item</button></div><div data-set-component-list></div></section><div class="dart-set-pricing-editor"><label>Set Price (EGP)<input name="basePrice" type="number" min="0" step="0.01" required></label><label>Set Discount %<input name="discount" type="number" min="0" max="100" step="0.01" value="0"></label><div class="dart-set-price-summary" data-set-summary></div></div><div class="dart-set-existing-images" data-set-existing-images></div><p class="dart-set-form-status" data-set-form-status role="status"></p><div class="dart-set-form-actions"><button type="button" data-set-close>Cancel</button><button type="submit" class="add-btn" data-set-save>Save Set</button></div></form>`;
+    root.document.body.appendChild(modal);
+    modal.querySelectorAll("[data-set-close]").forEach(button=>button.addEventListener("click",closeEditor));
+    modal.addEventListener("click",event=>{if(event.target===modal)closeEditor();});
+    const form=modal.querySelector("[data-set-form]");
+    form.querySelector("[data-set-component-add]").addEventListener("click",()=>{addComponentRow();updateSummary();});
+    form.addEventListener("input",event=>{if(event.target.matches("input[name='basePrice'],input[name='discount'],[data-set-model-id],[data-set-quantity]"))updateSummary();});
+    form.addEventListener("submit",event=>void submitSet(event));
+    return modal;
+  }
+
+  function addComponentRow(component={}) {
+    const list=root.document.querySelector("#dartSetAdminModal [data-set-component-list]"); if(!list)return;
+    const row=root.document.createElement("div"); row.className="dart-set-component-admin";
+    const availableModels=(root.DartCatalog?.models?.()||[]).filter(m=>m?.modelId).sort((a,b)=>String(a.name||a.modelId).localeCompare(String(b.name||b.modelId)));
+    const options=availableModels.map(m=>`<option value="${esc(m.modelId)}" ${String(m.modelId)===String(component.modelId||"")?"selected":""}>${esc(m.name||m.modelId)} — ${esc(m.modelId)}</option>`).join("");
+    row.innerHTML=`<label>Choose Model<select data-set-model-id required><option value="">Select a model…</option>${options}</select></label><label>Quantity<input type="number" data-set-quantity min="1" max="20" value="${Math.max(1,Number(component.quantity)||1)}"></label><div class="dart-set-model-preview" data-set-model-preview></div><button type="button" data-set-component-remove aria-label="Remove item"><i class="bx bx-trash"></i></button>`;
+    const input=row.querySelector("[data-set-model-id]");
+    input.addEventListener("input",()=>updateModelPreview(row)); input.addEventListener("blur",()=>updateModelPreview(row));
+    row.querySelector("[data-set-component-remove]").addEventListener("click",()=>{row.remove();if(!list.children.length)addComponentRow();updateSummary();});
+    list.appendChild(row); updateModelPreview(row);
+  }
+
+  function updateModelPreview(row) {
+    const id=String(row.querySelector("[data-set-model-id]")?.value||"").trim(), m=model(id), preview=row.querySelector("[data-set-model-preview]");
+    if(!id){preview.textContent="Enter Model ID";preview.className="dart-set-model-preview";return;}
+    if(!m){preview.textContent="Model not found";preview.className="dart-set-model-preview is-error";return;}
+    const image=root.DartCatalog?.cover?.(m,root.DartCatalog?.colors?.(m)?.find(c=>c.active!==false)?.name||"")||"../Photos/logo-1to1.png";
+    preview.className="dart-set-model-preview is-valid"; preview.innerHTML=`<img src="${esc(image)}" alt=""><div><strong>${esc(m.name||id)}</strong><small>Cost ${m.cost === undefined ? "Restricted" : Number(m.cost).toLocaleString("en-EG")} EGP · Selling ${Number(m.selling||0).toLocaleString("en-EG")} EGP</small></div>`; updateSummary();
+  }
+
+  function componentValues() {
+    return [...root.document.querySelectorAll("#dartSetAdminModal .dart-set-component-admin")].map(row=>({
+      modelId:String(row.querySelector("[data-set-model-id]")?.value||"").trim(),quantity:Math.max(1,Math.trunc(Number(row.querySelector("[data-set-quantity]")?.value)||1)),
+    })).filter(row=>row.modelId);
+  }
+
+  function localPricing() {
+    const form=root.document.querySelector("#dartSetAdminModal [data-set-form]"), components=componentValues();
+    let cost=0,separate=0; components.forEach(c=>{const m=model(c.modelId);cost+=Number(m?.cost||0)*c.quantity;separate+=Number(m?.selling||0)*c.quantity;});
+    const base=Math.max(0,Number(form?.elements.basePrice?.value)||0),discount=Math.max(0,Math.min(100,Number(form?.elements.discount?.value)||0)),final=Math.max(0,base*(1-discount/100));
+    return {cost,separate,base,discount,final,margin:final-cost,pieces:components.reduce((s,c)=>s+c.quantity,0)};
+  }
+
+  function updateSummary() {
+    const modal=root.document.getElementById("dartSetAdminModal"); if(!modal)return; const p=localPricing(), box=modal.querySelector("[data-set-summary]"), warning=modal.querySelector("[data-set-cost-warning]");
+    box.innerHTML=`<div><span>Real Cost</span><strong>${p.cost.toLocaleString("en-EG")} EGP</strong></div><div><span>Separate Selling</span><strong>${p.separate.toLocaleString("en-EG")} EGP</strong></div><div><span>Set Base</span><strong>${p.base.toLocaleString("en-EG")} EGP</strong></div><div><span>Set Discount</span><strong>${p.discount}%</strong></div><div><span>Final Set Price</span><strong>${p.final.toLocaleString("en-EG")} EGP</strong></div><div class="${p.margin<0?"is-loss":"is-profit"}"><span>${p.margin<0?"Loss":"Margin"}</span><strong>${Math.abs(p.margin).toLocaleString("en-EG")} EGP</strong></div>`;
+    const costs=["finance.read","finance.manage","finance.view_cost"].some(key=>can(key));
+    if(!costs){box.firstElementChild.querySelector("strong").textContent="Restricted";box.lastElementChild.hidden=true;}
+    warning.hidden=!costs || !(p.margin<0);
+  }
+
+  function openEditor(row=null,readOnly=false) {
+    const modal=ensureEditor(),form=modal.querySelector("[data-set-form]"); editRecord=row; form.reset();
+    form.elements.setId.disabled=Boolean(row); form.elements.setId.value=row?.setId||""; form.elements.name.value=row?.name||""; form.elements.description.value=row?.description||""; form.elements.basePrice.value=((Number(row?.pricing?.basePriceMinor)||0)/100)||""; form.elements.discount.value=Number(row?.pricing?.discountPercent)||0;
+    form.elements.shortDescription.value=row?.shortDescription||"";
+    form.elements.showOnHomepage.value=row?.showOnHomepage===true?"true":"false";
+    form.elements.homepageOrder.value=Number(row?.homepageOrder)||0;
+    modal.querySelector("[data-set-form-title]").textContent=readOnly?`Set ${row?.setId||""}`:row?`Edit ${row.setId}`:"Add Set";
+    const list=modal.querySelector("[data-set-component-list]"); list.replaceChildren(); (row?.components?.length?row.components:[{}]).forEach(addComponentRow);
+    const images=modal.querySelector("[data-set-existing-images]"); images.replaceChildren(); (row?.images||[]).forEach(src=>{const img=root.document.createElement("img");img.src=src;img.alt=row?.name||"Set image";images.appendChild(img);});
+    [...form.elements].forEach(el=>{if(el.name!=="setId")el.disabled=readOnly&&!el.matches("[data-set-close]");}); form.querySelector("[data-set-component-add]").disabled=readOnly; form.querySelectorAll("[data-set-component-remove]").forEach(b=>b.disabled=readOnly); form.querySelector("[data-set-save]").hidden=readOnly;
+    updateSummary(); setStatus(form,""); modal.hidden=false; root.document.body.classList.add("dart-admin-set-modal-open");
+  }
+
+  function closeEditor() { const modal=root.document.getElementById("dartSetAdminModal"); if(modal)modal.hidden=true; if(root.document.body.classList.contains("dart-admin-set-modal-open"))root.document.body.classList.remove("dart-admin-set-modal-open"); editRecord=null; }
+
+  async function uploadImages(files) {
+    const output=[]; for(const file of files){ const saved=await root.DartCatalog?.saveImage?.(file); if(saved?.url)output.push(saved.url); } return output;
+  }
+
+  async function submitSet(event) {
+    event.preventDefault(); const form=event.currentTarget; if(!form.checkValidity())return form.reportValidity();
+    const components=componentValues(); if(!components.length)return setStatus(form,"Add at least one valid Model ID.",true);
+    const missing=components.find(c=>!model(c.modelId)); if(missing)return setStatus(form,`Model ${missing.modelId} does not exist in the current catalog.`,true);
+    const p=localPricing(); if(p.pieces>100)return setStatus(form,"A Set can contain at most 100 physical pieces.",true);
+    if(p.margin<0){ const accepted=await root.DartDialog?.confirm?.(`Final Set price is ${Math.abs(p.margin).toLocaleString("en-EG")} EGP below current real cost. Save this Owner override?`); if(!accepted)return; }
+    const save=form.querySelector("[data-set-save]"); save.disabled=true; setStatus(form,"Saving Set…");
+    invalidateList();
+    try {
+      const newImages=await uploadImages([...form.elements.images.files]);
+      const images=[...(editRecord?.images||[]),...newImages];
+      if(form.elements.showOnHomepage.value==="true" && !images.length) return setStatus(form,"Upload a Set image before showing it on the homepage.",true);
+      const input={
+        name:form.elements.name.value.trim(),
+        description:form.elements.description.value.trim(),
+        shortDescription:form.elements.shortDescription.value.trim(),
+        showOnHomepage:form.elements.showOnHomepage.value==="true",
+        homepageOrder:Number(form.elements.homepageOrder.value)||0,
+        basePriceMinor:Math.round(p.base*100),
+        discountPercent:p.discount,
+        images,
+        components,
+      };
+      if(editRecord) await api(`/api/v1/admin/sets/${encodeURIComponent(editRecord.setId)}`,{method:"PUT",body:{...input,expectedVersion:Number(editRecord.version)}});
+      else await api("/api/v1/admin/sets",{method:"POST",body:{setId:form.elements.setId.value.trim(),...input}});
+      closeEditor(); loaded=false; await loadSets();
+    } catch(error){setStatus(form,error.message||"Unable to save Set.",true);} finally {save.disabled=false;}
+  }
+
+  async function openSettings() {
+    const session=listGeneration;
+    try {
+      const payload=await api("/api/v1/admin/sets/settings");
+      if(session!==listGeneration||!readable()||!can("sets.manage"))return;
+      settingsCache=payload?.settings||{};
+    }catch(error){if(session===listGeneration&&readable())await root.DartDialog?.alert?.(error.message||"Unable to load Set discount settings.");return;}
+    let modal=root.document.getElementById("dartSetSettingsModal"); if(!modal){modal=root.document.createElement("section");modal.id="dartSetSettingsModal";modal.className="dart-admin-set-modal";modal.hidden=true;modal.innerHTML=`<form class="dart-set-settings-dialog"><button type="button" class="dart-admin-set-close" data-settings-close>&times;</button><p>SETS / DISCOUNTS</p><h2>Set Discount Fallbacks</h2><p>Set discount always wins. If a Set has no own discount, Birthday is checked, then Dart Card. Campaigns never apply to Sets.</p><label>Birthday Discount on Sets %<input name="birthday" type="number" min="0" max="100" step="0.01" required></label><label>Dart Card Discount on Sets %<input name="card" type="number" min="0" max="100" step="0.01" required></label><p data-set-form-status class="dart-set-form-status"></p><div class="dart-set-form-actions"><button type="button" data-settings-close>Cancel</button><button type="submit" class="add-btn">Save</button></div></form>`;root.document.body.appendChild(modal);modal.querySelectorAll("[data-settings-close]").forEach(b=>b.addEventListener("click",()=>{modal.hidden=true;}));modal.querySelector("form").addEventListener("submit",event=>void saveSettings(event));}
+    modal.querySelector("[name='birthday']").value=Number(settingsCache.birthdayPercent??10);modal.querySelector("[name='card']").value=Number(settingsCache.dartCardPercent??10);modal.hidden=false;
+  }
+
+  async function saveSettings(event) {event.preventDefault();const form=event.currentTarget;try{const payload=await api("/api/v1/admin/sets/settings",{method:"PUT",body:{expectedVersion:Number(settingsCache.version),birthdayPercent:Number(form.elements.birthday.value),dartCardPercent:Number(form.elements.card.value)}});settingsCache=payload?.settings||settingsCache;form.closest("#dartSetSettingsModal").hidden=true;}catch(error){setStatus(form,error.message||"Unable to save Set discounts.",true);}}
+
+  function syncAccess(){
+    if(!initialized)return;
+    const controls=dashboardControls();
+    const setsButton=controls.second?.querySelector?.('[data-model-set-view="sets"]');
+    const access=readable();
+    if(setsButton)setsButton.hidden=!access;
+    if(currentView==="sets"&&!access)setActiveView("models");
+    const setAdd=controls.toolbar?.querySelector?.("[data-set-add]");
+
+if(setAdd){
+  setAdd.hidden=currentView!=="sets" || !can("sets.manage");
+}
+    if(currentView==="sets"&&controls.add){
+      const originalHidden=controls.add.dataset.dartSetsOriginalHidden==="1";
+      controls.add.hidden=originalHidden||!can("sets.manage");
+    }
+  }
+
+  function init(){
+    if(!root.DartSets||!root.DartAdminApi||root.DartAdminHydration?.ready!==true)return;
+    if(!initialized){initialized=true;installPanel();}
+    const key=["sets.read","sets.manage","finance.read","finance.manage","finance.view_cost"].map(can).join(":");
+    if(key!==accessKey){clearPrivateState();accessKey=key;}
+    syncAccess();
+    if(readable())void loadSets(false);else clearPrivateState();
+  }
+  function clearPrivateState(){
+    invalidateList(); rows=[]; loaded=false; settingsCache=null; accessKey=""; selectedSetIds.clear(); closeEditor();
+    root.document.getElementById("dartSetAdminModal")?.remove();
+    root.document.querySelector("[data-set-rows]")?.replaceChildren(); showLoadStatus("");
+    root.document.getElementById("dartSetSettingsModal")?.remove();
+    if(initialized)setActiveView("models");
+    const setsButton=dashboardControls().second?.querySelector('[data-model-set-view="sets"]');if(setsButton)setsButton.hidden=true;
+  }
+  root.addEventListener("dart:admin-authenticated",init);
+  root.addEventListener("dart:admin-logged-out",clearPrivateState);
+  root.addEventListener("dart:sets-client-ready",init);
+  new root.MutationObserver(()=>{if(root.document.body.classList.contains("dart-admin-locked"))clearPrivateState();}).observe(root.document.body,{attributes:true,attributeFilter:["class"]});
+  root.addEventListener("dart:server-change", event => {
+    const signal=event.detail;
+    if(!signal?.reconcile && !(signal?.scope==="version" && signal.name==="sets"))return;
+    invalidateList();
+    if(!root.document.hidden && currentView==="sets" && dashboardControls().section?.classList.contains("active-section"))
+      void loadSets(true);
+  });
+  root.setInterval(()=>{if(root.DartBackgroundPolicy?.allows?.()!==false&&!root.DartChanges?.active&&!root.document.hidden&&currentView==="sets"&&dashboardControls().section?.classList.contains("active-section"))void loadSets(false);},freshnessMs);
+  if(root.DartAdminHydration?.ready===true)init();
+})(typeof window!=="undefined"?window:globalThis);
+
