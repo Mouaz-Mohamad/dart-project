@@ -869,21 +869,25 @@
     const load = async () => {
       if (epoch !== trackingEpoch || window.DartPlatform?.currentUser?.()?.id !== customerId) throw Object.assign(new Error("Session changed"), { status: 401 });
       if (cached()) return cached().payload;
+      // Ask for a peer's fresh result only after acquiring the shared lock.
+      // Otherwise two tabs can both announce a read before either has cached a
+      // response, then the second tab may start a duplicate request immediately
+      // after the first releases the lock.
+      if (trackingChannel) {
+        trackingChannel.postMessage({ type: "read", key });
+        await new Promise(resolve => setTimeout(resolve, 40));
+        if (epoch !== trackingEpoch || window.DartPlatform?.currentUser?.()?.id !== customerId) throw Object.assign(new Error("Session changed"), { status: 401 });
+        if (cached()) return cached().payload;
+      }
       const payload = await loadNetwork();
       if (epoch === trackingEpoch) {
         const entry = { at: Date.now(), payload };
         rememberTrackingRead(key, entry);
         trackingChannel?.postMessage({ type: "result", key, entry });
-        // Deliver the result before another tab obtains the same read lock.
-        if (trackingChannel) await new Promise(resolve => setTimeout(resolve, 0));
       }
       return payload;
     };
     const task = (async () => {
-      if (trackingChannel) {
-        trackingChannel.postMessage({ type: "read", key });
-        await new Promise(resolve => setTimeout(resolve, 40));
-      }
       const locks = window.navigator?.locks;
       return locks && trackingChannel ? locks.request(`dart-tracking:${scope}:${path}`, load) : load();
     })();
