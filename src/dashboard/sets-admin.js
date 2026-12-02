@@ -108,6 +108,11 @@
       const originalHidden=controls.add.dataset.dartSetsOriginalHidden==="1";
       controls.add.hidden=sets?(originalHidden||!can("sets.manage")):originalHidden;
     }
+    const setAdd=controls.toolbar?.querySelector?.("[data-set-add]");
+
+if(setAdd){
+  setAdd.hidden=!sets || !can("sets.manage");
+}
     if(sets) void loadSets(false);
   }
 
@@ -116,6 +121,14 @@
     if(!section||section.querySelector("[data-sets-admin-panel]"))return;
     if(!controls.toolbar||!controls.second||!controls.modelTable||!controls.add||!controls.remove)return;
     controls.add.dataset.dartSetsOriginalHidden=controls.add.hidden?"1":"0";
+    const setAddButton=root.document.createElement("button");
+setAddButton.type="button";
+setAddButton.className=controls.add.className;
+setAddButton.dataset.setAdd="1";
+setAddButton.textContent="Add Set";
+setAddButton.hidden=true;
+
+controls.add.insertAdjacentElement("afterend",setAddButton);
 
     const modelsButton=root.document.createElement("button");
     modelsButton.type="button"; modelsButton.className="dart-model-set-view-btn is-active"; modelsButton.dataset.modelSetView="models"; modelsButton.setAttribute("aria-pressed","true"); modelsButton.textContent="Models";
@@ -133,6 +146,13 @@
     panel.querySelector("[data-set-rows]").before(loadStatus);
 
     controls.second.addEventListener("click",event=>{const button=event.target.closest("[data-model-set-view]");if(button)setActiveView(button.dataset.modelSetView);});
+    setAddButton.addEventListener("click",event=>{
+  event.preventDefault();
+
+  if(currentView==="sets" && can("sets.manage")){
+    openEditor();
+  }
+});
     controls.add.addEventListener("click",event=>{if(currentView!=="sets")return;event.preventDefault();event.stopImmediatePropagation();if(can("sets.manage"))openEditor();},true);
     controls.remove.addEventListener("click",event=>{if(currentView!=="sets")return;event.preventDefault();event.stopImmediatePropagation();void bulkArchiveSelected();},true);
     const refreshFiltered=()=>{if(currentView==="sets")renderRows();};
@@ -380,6 +400,11 @@
     const access=readable();
     if(setsButton)setsButton.hidden=!access;
     if(currentView==="sets"&&!access)setActiveView("models");
+    const setAdd=controls.toolbar?.querySelector?.("[data-set-add]");
+
+if(setAdd){
+  setAdd.hidden=currentView!=="sets" || !can("sets.manage");
+}
     if(currentView==="sets"&&controls.add){
       const originalHidden=controls.add.dataset.dartSetsOriginalHidden==="1";
       controls.add.hidden=originalHidden||!can("sets.manage");
