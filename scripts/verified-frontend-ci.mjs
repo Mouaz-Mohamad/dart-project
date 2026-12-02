@@ -6,8 +6,8 @@ export function unchangedStorefront(files) {
   return Array.isArray(files) && files.length < 300 && files.every(file =>
     typeof file.filename === 'string' && [file.filename,file.previous_filename].filter(Boolean).every(path => excluded.test(path)));
 }
-export async function equivalentFrontendCheck(sha, fetchImpl = fetch) {
-  const options = {headers:{Accept:'application/vnd.github+json','User-Agent':'Dart-Release-Check'},cache:'no-store',signal:AbortSignal.timeout(20000)};
+export async function equivalentFrontendCheck(sha, fetchImpl = fetch, token = '') {
+  const options = {headers:{Accept:'application/vnd.github+json','User-Agent':'Dart-Release-Check',...(token ? {Authorization:`Bearer ${token}`} : {})},cache:'no-store',signal:AbortSignal.timeout(20000)};
   const response = await fetchImpl(api + '/actions/workflows/frontend-ci.yml/runs?branch=main&event=push&status=success&per_page=10',options);
   if (!response.ok) return false;
   const payload = await response.json();
