@@ -5,6 +5,13 @@ const assert=require('node:assert/strict');
   const passing=[run('CI'),run('Production checks'),run('Frontend CI')];
   assert.deepEqual(assessReleaseRuns(passing,sha,'storefront'),[]);
   assert.deepEqual(assessReleaseRuns(passing.slice(0,2),sha,'api'),[]);
+  let schedulerTokenCalls=0;
+  await verifyReleaseCI('api',{env:{VERCEL:'1',VERCEL_ENV:'production',VERCEL_GIT_COMMIT_SHA:sha,VERCEL_GIT_COMMIT_REF:'main',DART_SCHEDULER_GITHUB_TOKEN:'scheduler-test-token'},log(){},fetchImpl:async(_url,options)=>{
+    schedulerTokenCalls++;
+    assert.equal(options.headers.Authorization,'Bearer scheduler-test-token');
+    return {ok:true,json:async()=>({workflow_runs:passing})};
+  }});
+  assert.equal(schedulerTokenCalls,1);
   assert.deepEqual(assessReleaseRuns(passing.slice(0,2),sha,'storefront'),['Frontend CI']);
   assert.throws(()=>assessReleaseRuns([...passing,run('Frontend CI',{id:2,conclusion:'failure'})],sha,'api'),/Release blocked/);
   assert.deepEqual(assessReleaseRuns([...passing,run('CI',{id:2,status:'queued',conclusion:null})],sha,'storefront'),['CI']);
@@ -38,7 +45,7 @@ const assert=require('node:assert/strict');
   await assert.rejects(verifyReleaseCI('api',{
     env,log(){},fetchImpl:async()=>({ok:false,status:403}),
   }),/HTTP 403/);
-  await assert.rejects(verifyReleaseCI('api',{env:{...env,DART_GITHUB_RELEASE_TOKEN:''},log(){}}),/DART_GITHUB_RELEASE_TOKEN is missing/);
+  await assert.rejects(verifyReleaseCI('api',{env:{...env,DART_GITHUB_RELEASE_TOKEN:''},log(){}}),/no GitHub Actions read token is configured/);
   await assert.rejects(verifyReleaseCI('api',{env,log(){},timeoutMs:0}),/release window/);
   await verifyReleaseCI('storefront',{env:{},log(){},fetchImpl:async()=>{throw Error('Local builds must not call GitHub');}});
   const {equivalentFrontendCheck,unchangedStorefront}=await import('../scripts/verified-frontend-ci.mjs');

@@ -30,8 +30,9 @@ export async function verifyReleaseCI(target, {
     throw new Error("Release blocked: verified main commit metadata is required.");
   }
   const deadline = now() + timeoutMs;
-  const token = typeof env.DART_GITHUB_RELEASE_TOKEN === "string" ? env.DART_GITHUB_RELEASE_TOKEN.trim() : "";
-  if (!token) throw new Error("Release blocked: DART_GITHUB_RELEASE_TOKEN is missing. Add a Vercel Production environment secret with GitHub Actions: read permission.");
+  const token = (typeof env.DART_GITHUB_RELEASE_TOKEN === "string" ? env.DART_GITHUB_RELEASE_TOKEN.trim() : "") ||
+    (typeof env.DART_SCHEDULER_GITHUB_TOKEN === "string" ? env.DART_SCHEDULER_GITHUB_TOKEN.trim() : "");
+  if (!token) throw new Error("Release blocked: no GitHub Actions read token is configured. Set DART_GITHUB_RELEASE_TOKEN or DART_SCHEDULER_GITHUB_TOKEN in this Vercel project Production environment.");
   let attempt = 0, frontendEquivalent = false;
   while (now() < deadline) {
     const response = await fetchImpl(`https://api.github.com/repos/Mouaz-Mohamad/dart-project/actions/runs?head_sha=${sha}&per_page=100`, {
