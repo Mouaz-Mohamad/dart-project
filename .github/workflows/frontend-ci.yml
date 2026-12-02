@@ -167,9 +167,14 @@ jobs:
           node tests/test-inventory-contract.cjs
 
   browser-smoke:
-    # Playwright 1.55 supports this fixed image; ubuntu-latest may advance beyond it.
+    # Split the complete Chromium inventory across independent runners so the
+    # release gate does not race a single long serial browser job.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -195,22 +200,34 @@ jobs:
         run: |
           npm install --no-save --package-lock=false playwright@1.55.0
           npx playwright install --with-deps chromium
-      - name: Full storefront and dashboard Chromium smoke
-        run: node tests/full-site-browser.js
-      - name: Remaining Chromium smoke suites
+      - name: Run assigned Chromium regression shard
+        env:
+          CI_BROWSER_SHARD: ${{ matrix.shard }}
         run: |
           node - <<'JS'
           const {spawnSync} = require('node:child_process'), path = require('node:path');
-          const inventory = require('./tests/test-inventory.json'), failures = [];
+          const inventory = require('./tests/test-inventory.json');
+          const shard = Number(process.env.CI_BROWSER_SHARD);
+          if (!Number.isInteger(shard) || shard < 0 || shard > 3) throw new Error('Invalid browser CI shard.');
+          if (!Array.isArray(inventory.ciBrowser) || !inventory.ciBrowser.length) throw new Error('Browser test inventory is empty.');
+          const assignedCount = inventory.ciBrowser.filter((_, index) => index % 4 === shard).length;
+          if (!assignedCount) throw new Error('Browser CI shard has no assigned tests.');
+          let executed = 0;
           for (const file of inventory.ciBrowser) {
-            if (file === 'full-site-browser.js') continue; // Passed in the preceding step.
+            const index = inventory.ciBrowser.indexOf(file);
+            if (index % 4 !== shard) continue;
+            executed++;
             const env = file === 'css-cascade-browser.cjs'
               ? {...process.env, DART_CSS_BASE_REF: process.env.DART_CSS_BASE_REF || 'HEAD^'} : process.env;
             const result = spawnSync(process.execPath, [path.join('tests', file)], {stdio:'inherit',env});
-            if (result.error || result.status !== 0) {console.error('Failed browser suite:',file);process.exit(1);}
+            if (result.error) throw result.error;
+            if (result.status !== 0) {
+              console.error('Failed browser suite:', file, '(shard', shard + ')');
+              process.exit(result.status || 1);
+            }
           }
-          if (failures.length) {console.error('Failed browser suites:',failures.join(', '));process.exit(1);}
-          console.log('PASS all',inventory.ciBrowser.length,'browser suites');
+          if (executed !== assignedCount) throw new Error('Browser shard did not execute its full assignment.');
+          console.log('PASS browser shard', shard, 'with', executed, 'suites.');
           JS
 
   courier-navigation-smoke:
