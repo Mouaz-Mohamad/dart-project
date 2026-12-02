@@ -828,25 +828,36 @@
     trackingReads.delete(key); trackingReads.set(key, entry);
     while (trackingReads.size > 4) trackingReads.delete(trackingReads.keys().next().value);
   }
-  async function shareRead(path, pollRevision, pollMaxAgeMs, loadNetwork) {
-    const customerId = window.DartPlatform?.currentUser?.()?.id;
-    if (!customerId || !["/api/v1/me/commerce", "/api/v1/me/tracking/live"].includes(path)) return loadNetwork();
+  function prepareTrackingReadChannel(customerId = window.DartPlatform?.currentUser?.()?.id) {
+    if (!customerId) return null;
     const apiBase = window.DartApi?.baseUrl || location.origin;
     const scope = `${apiBase}:${customerId}`;
     if (trackingScope !== scope) {
-      resetTrackingReads(); trackingScope = scope;
-      if (typeof window.BroadcastChannel === "function") {
-        try {
-          trackingChannel = new window.BroadcastChannel(`dart-tracking:${scope}`);
-          trackingChannel.onmessage = ({ data }) => {
-            if (data?.type === "result" && typeof data.key === "string") rememberTrackingRead(data.key, data.entry);
-            if (data?.type === "read" && trackingReads.has(data.key)) {
-              trackingChannel.postMessage({ type: "result", key: data.key, entry: trackingReads.get(data.key) });
-            }
-          };
-        } catch { trackingChannel = null; }
-      }
+      resetTrackingReads();
+      trackingScope = scope;
     }
+    // Subscribe as soon as an authenticated tab is ready, not only when its
+    // first poll starts. Otherwise a fast first tab can finish before a second
+    // tab has opened its channel and the two reads cannot be coalesced.
+    if (!trackingChannel && typeof window.BroadcastChannel === "function") {
+      try {
+        trackingChannel = new window.BroadcastChannel(`dart-tracking:${scope}`);
+        trackingChannel.onmessage = ({ data }) => {
+          if (data?.type === "result" && typeof data.key === "string") rememberTrackingRead(data.key, data.entry);
+          if (data?.type === "read" && trackingReads.has(data.key)) {
+            trackingChannel.postMessage({ type: "result", key: data.key, entry: trackingReads.get(data.key) });
+          }
+        };
+      } catch { trackingChannel = null; }
+    }
+    return trackingChannel;
+  }
+
+  async function shareRead(path, pollRevision, pollMaxAgeMs, loadNetwork) {
+    const customerId = window.DartPlatform?.currentUser?.()?.id;
+    if (!customerId || !["/api/v1/me/commerce", "/api/v1/me/tracking/live"].includes(path)) return loadNetwork();
+    prepareTrackingReadChannel(customerId);
+    const scope = trackingScope;
     const epoch = trackingEpoch, key = `${path}:${String(pollRevision)}`;
     const maxAge = Math.min(55000, Math.max(0, Number(pollMaxAgeMs) || 0));
     const cached = () => {
@@ -947,6 +958,7 @@
   };
 
   document.addEventListener("DOMContentLoaded", () => {
+    prepareTrackingReadChannel();
     render();
     resumePolling();
   });
@@ -961,6 +973,7 @@
   });
   window.addEventListener("dart:customer-session-changed", () => {
     resetTrackingReads();
+    prepareTrackingReadChannel();
     liveTrips.clear(); lastLiveTripSignature = ""; lastSnapshotAt = 0;
     retryAt = 0; failureCount = 0; sessionUnavailable = false; liveTrackingUnsupported = false;
     resumePolling();

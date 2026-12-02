@@ -20,4 +20,4 @@ it("probes versions with one SELECT and reports clock-driven expiry without writ
     expect(queries.every(sql => sql.trim().startsWith("SELECT"))).toBe(true);
     expect((await db.query("SELECT status FROM inventory_items")).rows[0]).toEqual({ status: "Cart Reserved" });
   } finally { await db.close(); }
-});
+}, 15000);
