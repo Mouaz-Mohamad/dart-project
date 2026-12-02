@@ -32,6 +32,13 @@ const server = http.createServer((req, res) => {
     await Promise.all([read(a), read(b)]);
     assert.equal(liveReads, 1, "native Web Locks serialize tab requests and BroadcastChannel shares the response");
     await read(b); assert.equal(liveReads, 1);
+    // A tab opened after the first response must still receive the cached
+    // projection from an already-open tab through BroadcastChannel.
+    const late = await context.newPage();
+    late.on("pageerror", error => errors.push(error.message));
+    await late.goto(origin);
+    await read(late); assert.equal(liveReads, 1, "late tabs reuse a live response while another authorized tab remains open");
+    await late.close();
     await b.evaluate(() => { apiUserCache = { id: "two", customerId: "other" }; dispatchEvent(new Event("dart:customer-session-changed")); });
     await read(b); assert.equal(liveReads, 2, "another signed-in account never consumes the first account's projection");
     await a.evaluate(() => DartApi.request("/api/v1/me/commerce"));
