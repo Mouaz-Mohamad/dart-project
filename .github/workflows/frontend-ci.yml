@@ -9,6 +9,7 @@ on:
     paths:
       - "*.html"
       - "Eye/**"
+      - "Photos/**"
       - "Js/**"
       - "api/**"
       - "server/**"
@@ -36,6 +37,7 @@ on:
     paths:
       - "*.html"
       - "Eye/**"
+      - "Photos/**"
       - "Js/**"
       - "api/**"
       - "server/**"
