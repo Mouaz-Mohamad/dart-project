@@ -34,10 +34,11 @@ const items = [
   {modelId:"M-OVER",status:"In stock",isArchived:false,isDeleted:false},
   {modelId:"M-OVER",status:"In stock",isArchived:false,isDeleted:false}
 ];
-window.__stateCalls=[]; window.__setWriteCalls=[];
+window.__stateCalls=[]; window.__setWriteCalls=[]; window.__createSetCalls=[];
 window.DartCatalog={
   norm:(v)=>String(v??"").trim().toLowerCase(),
   model:(id)=>models[id]||null,
+  models:()=>Object.values(models),
   items:()=>items,
   active:(row)=>row && row.active!==false && !row.isArchived && !row.isDeleted,
   colors:(m)=>m?.colorOptions||[],
@@ -45,6 +46,11 @@ window.DartCatalog={
   saveImage:async()=>({url:"/saved.webp"})
 };
 async function request(path,options={}){
+  if(path==="/api/v1/admin/sets" && options.method==="POST"){
+    window.__createSetCalls.push({path,body:options.body});
+    fixtureSets.push({...options.body,version:1,active:true,isArchived:false,createdAt:"2026-12-02T00:00:00.000Z",components:options.body.components.map(c=>({...c,name:models[c.modelId]?.name})),pricing:{costTotalMinor:30000,componentsSellingTotalMinor:50000,basePriceMinor:options.body.basePriceMinor,discountPercent:options.body.discountPercent,finalMinor:options.body.basePriceMinor,marginVsCostMinor:20000}});
+    return {set:structuredClone(fixtureSets.at(-1))};
+  }
   if(path==="/api/v1/admin/sets") return {sets:structuredClone(fixtureSets)};
   if(options.method==="PUT" && path.startsWith("/api/v1/admin/sets/") && !path.endsWith("/settings")){
     const setId=decodeURIComponent(path.split("/admin/sets/")[1]);
@@ -126,6 +132,22 @@ const server = http.createServer((request, response) => {
       return { display: style.display, fontSize: style.fontSize, borderStyle: style.borderTopStyle };
     });
     assert.deepEqual(setRowStyle, { display: "flex", fontSize: "14px", borderStyle: "solid" }, "Sets rows must inherit the Models row visual structure");
+
+    await page.locator("#models [data-set-add]").click();
+    assert.equal(await page.locator("#dartSetAdminModal").isVisible(), true, "Add Set must open the Set editor");
+    await page.locator('#dartSetAdminModal [name="setId"]').fill("SET-NEW-TEST");
+    await page.locator('#dartSetAdminModal [name="name"]').fill("New Test Set");
+    await page.locator('#dartSetAdminModal [data-set-model-id]').selectOption("M-OVER");
+    await page.locator('#dartSetAdminModal [data-set-quantity]').fill("2");
+    await page.locator('#dartSetAdminModal [name="basePrice"]').fill("700");
+    await page.locator('#dartSetAdminModal [data-set-save]').click();
+    await page.waitForFunction(() => window.__createSetCalls.length === 1);
+    const created=await page.evaluate(() => window.__createSetCalls[0].body);
+    assert.equal(created.setId,"SET-NEW-TEST");
+    assert.equal(created.name,"New Test Set");
+    assert.deepEqual(created.components,[{modelId:"M-OVER",quantity:2}]);
+    assert.equal(created.basePriceMinor,70000);
+    await page.waitForFunction(() => document.querySelectorAll('[data-set-rows] .dart-set-row').length === 3);
 
     await page.locator("#models .add-btn").filter({ hasText: "Add Product" }).click();
     assert.equal(await page.locator("#dartSetAdminModal").isVisible(), true, "shared Add Product must open Set editor in Sets view");
