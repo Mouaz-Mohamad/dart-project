@@ -8,7 +8,7 @@ export function assessReleaseRuns(runs, sha, target, frontendEquivalent = false)
     if (!latest.has(run.name) || Number(run.id) > Number(latest.get(run.name).id)) latest.set(run.name, run);
   }
   const required = ["CI", "Production checks"];
-  if ((target === "storefront" && !frontendEquivalent) || latest.has("Frontend CI")) required.push("Frontend CI");
+  if (target === "storefront" && (!frontendEquivalent || latest.has("Frontend CI"))) required.push("Frontend CI");
   const pending = [];
   for (const name of required) {
     const run = latest.get(name);
