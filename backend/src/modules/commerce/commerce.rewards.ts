@@ -35,6 +35,37 @@ export function birthdayWindow(
   return null;
 }
 
+export function birthdayRewardProjection(
+  birthday: string | null | undefined,
+  customerId: string,
+  existingRewards: Record<string, unknown>[] = [],
+  usageRows: Array<{ reward_record_id: string; status: string; order_code?: string | null; used_at?: Date | null }> = [],
+  reference = new Date(),
+  defaultPercent = 30,
+): Record<string, unknown> | null {
+  const window = birthdayWindow(birthday, reference);
+  if (!window || !customerId) return null;
+  const id = `BDAY-${customerId}-${window.year}`;
+  const usage = usageRows.find((row) => row.reward_record_id === id);
+  if (usage?.status === "Used") return null;
+  const existing = existingRewards.find((row) => String(row.id || "") === id);
+  const percent = Math.min(100, Math.max(0, Number(existing?.discountPercent) || defaultPercent));
+  return {
+    ...(existing || {}),
+    id,
+    customerId,
+    type: "Birthday",
+    discountPercent: percent,
+    startsAt: existing?.startsAt || window.startsAt,
+    expiresAt: existing?.expiresAt || window.expiresAt,
+    status: usage?.status === "Reserved" ? "Reserved" : String(existing?.status || "Active"),
+    usedCount: usage?.status === "Used" ? 1 : 0,
+    usedAt: usage?.used_at?.toISOString?.() || existing?.usedAt || null,
+    orderId: usage?.order_code || existing?.orderId || "",
+    createdAt: existing?.createdAt || new Date().toISOString(),
+  };
+}
+
 export function promotionPercentage(row: Record<string, unknown>): number {
   return Math.min(
     100,

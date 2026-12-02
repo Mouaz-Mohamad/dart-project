@@ -80,6 +80,7 @@
       ];
       snapshots.forEach(([key, value]) => { if (JSON.stringify(read(key, [])) !== JSON.stringify(value)) write(key, value); });
       customerCommerceStatus = "ready";
+      if (typeof renderBirthdayExperience === "function") renderBirthdayExperience();
       if (typeof renderProfile === "function") renderProfile();
       if (payload.savedAddress) write("user_last_address", payload.savedAddress);
       else window.DartState?.remove?.("user_last_address", { source: "platform" });

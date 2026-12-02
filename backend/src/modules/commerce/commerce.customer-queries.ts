@@ -2,7 +2,7 @@
 import type { Pool } from "pg";
 import { AppError } from "../../http/app-error.js";
 import { readRelationalDashboardDomain } from "../dashboard/relational-domain.store.js";
-import { cairoDateKey, flexibleDateExpiry } from "./commerce.rewards.js";
+import { birthdayRewardProjection, cairoDateKey, flexibleDateExpiry } from "./commerce.rewards.js";
 import { returnSaleKey } from "./commerce.returns.js";
 import { orderBenefit, orderBenefits } from "./commerce.pricing.js";
 import { fetchRoadRoute, type RoadRouteResult } from "./road-routing-provider.js";
@@ -355,8 +355,8 @@ export async function readCustomerSnapshot(pool: Pool, customerUserId: string): 
     purchaseStats: { totalPieces: number; monthlyPieces: number };
     savedAddress: Record<string, unknown> | null;
   }> {
-    const customerResult = await pool.query<{ client_code: string }>(
-      "SELECT client_code FROM customers WHERE user_id=$1",
+    const customerResult = await pool.query<{ client_code: string; birthday: string | null }>(
+      "SELECT client_code, birthday::text FROM customers WHERE user_id=$1",
       [customerUserId],
     );
     const clientCode = customerResult.rows[0]?.client_code;
@@ -504,6 +504,15 @@ export async function readCustomerSnapshot(pool: Pool, customerUserId: string): 
       return usage ? { ...reward, status: usage.status, usedCount: usage.status === "Used" ? 1 : 0,
         usedAt: usage.used_at?.toISOString() || null, orderId: usage.order_code || "" } : reward;
     });
+    const birthdayProjection = birthdayRewardProjection(
+      customerResult.rows[0]?.birthday,
+      clientCode,
+      customerBirthdayRewards,
+      birthdayUsageResult.rows,
+    );
+    if (birthdayProjection && !customerBirthdayRewards.some((row) => String((row as Record<string, unknown>).id || "") === birthdayProjection.id)) {
+      customerBirthdayRewards.push(birthdayProjection);
+    }
 
     const orders = ordersResult.rows.map((row) => {
       const subtotal = Number(row.subtotal_minor) / 100;
