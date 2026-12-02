@@ -202,8 +202,8 @@ describe("CommerceService public leaderboard", () => {
 describe("CommerceService relational customer snapshot", () => {
   it("reads return, loyalty and birthday records from relational tables", async () => {
     const query = vi.fn(async (sql: string, values: unknown[] = []) => {
-      if (sql.includes("SELECT client_code FROM customers")) {
-        return { rows: [{ client_code: "DR-1" }] };
+      if (sql.includes("FROM customers") && sql.includes("user_id=$1")) {
+        return { rows: [{ client_code: "DR-1", birthday: null }] };
       }
       if (sql.includes("FROM orders o") && sql.includes("WHERE o.customer_user_id")) {
         return { rows: [] };
@@ -252,8 +252,8 @@ describe("CommerceService relational customer snapshot", () => {
   it("marks a customer review-eligible when any authoritative order is Delivered", async () => {
     const now = new Date();
     const query = vi.fn(async (sql: string, values: unknown[] = []) => {
-      if (sql.includes("SELECT client_code FROM customers")) {
-        return { rows: [{ client_code: "DR-1" }] };
+      if (sql.includes("FROM customers") && sql.includes("user_id=$1")) {
+        return { rows: [{ client_code: "DR-1", birthday: null }] };
       }
       if (sql.includes("FROM orders o") && sql.includes("WHERE o.customer_user_id")) {
         return {
