@@ -9,6 +9,9 @@ const { chromium } = require("playwright");
 const root = path.resolve(__dirname, "..");
 const html = `<!doctype html><html><head><link rel="stylesheet" href="/Eye/dart.css"></head><body>
 <section id="models" class="dashboard-section active-section">
+  <header class="dart-models-page-header"><h2 id="dart-models-page-title">Models</h2></header>
+  <article class="dart-models-workspace" aria-label="Model catalogue and filters">
+  <div class="dart-models-workspace-head"><h3>Model Catalog</h3></div>
   <div class="first filter-bar" data-test-original-filter>
     <div class="search-box"><input type="text" placeholder="search returns"><i class="bx bx-search"></i></div>
     <div class="select-box"><select data-filter-key="category"><option value="all">All Categories</option><option value="Overshirts">Overshirts</option><option value="Jeans">Jeans</option></select></div>
@@ -19,6 +22,7 @@ const html = `<!doctype html><html><head><link rel="stylesheet" href="/Eye/dart.
   </div>
   <div class="second"><button type="button" class="delete-btn"><span>Delete</span></button></div>
   <div class="cont-titel" data-model-table><div class="title-name"><input type="checkbox"><h2>Action</h2></div><div id="models-container"></div></div>
+  </article>
 </section>
 <section id="model-modal" hidden></section>
 <script>
@@ -117,8 +121,8 @@ const server = http.createServer((request, response) => {
     await page.waitForSelector('[data-model-set-view="sets"]');
     assert.equal(await page.locator('[data-model-set-view="sets"]').isHidden(), false, "Sets button must become visible after authenticated permissions are available");
 
-    assert.equal(await page.locator("#models > .first.filter-bar").count(), 1, "shared filter bar must remain a single original toolbar");
-    assert.deepEqual(await page.locator("#models > .second > button").allTextContents(), ["Models", "Sets", "Delete"]);
+    assert.equal(await page.locator("#models > .dart-models-workspace > .first.filter-bar").count(), 1, "shared filter bar must remain a single original toolbar");
+    assert.deepEqual(await page.locator("#models > .dart-models-workspace > .second > button").allTextContents(), ["Models", "Sets", "Delete"]);
     assert.equal(await page.locator('[data-model-table]').isVisible(), true);
     assert.equal(await page.locator('[data-sets-admin-panel]').isVisible(), false);
 
@@ -126,7 +130,7 @@ const server = http.createServer((request, response) => {
     await page.waitForFunction(() => document.querySelectorAll("[data-set-rows] .dart-set-row").length === 2);
     assert.equal(await page.locator('[data-model-table]').isVisible(), false);
     assert.equal(await page.locator('[data-sets-admin-panel]').isVisible(), true);
-    assert.equal(await page.locator("#models > .first.filter-bar").isVisible(), true);
+    assert.equal(await page.locator("#models > .dart-models-workspace > .first.filter-bar").isVisible(), true);
     const setRowStyle = await page.locator("[data-set-rows] .dart-set-row").first().evaluate((node) => {
       const style = getComputedStyle(node);
       return { display: style.display, fontSize: style.fontSize, borderStyle: style.borderTopStyle };
@@ -198,7 +202,7 @@ const server = http.createServer((request, response) => {
     await page.locator('#dartSetAdminModal [data-set-close]').first().click();
 
     await page.locator('[data-set-rows] .dart-set-row[data-set-id="SET-CAMPUS"] [data-set-select]').check();
-    await page.locator("#models > .second .delete-btn").click();
+    await page.locator("#models > .dart-models-workspace > .second .delete-btn").click();
     await page.waitForFunction(() => window.__stateCalls.length === 1);
     assert.deepEqual(await page.evaluate(() => window.__stateCalls[0]), {setId:"SET-CAMPUS",body:{action:"archive",expectedVersion:2}});
 
