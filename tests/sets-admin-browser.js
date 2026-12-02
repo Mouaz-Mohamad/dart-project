@@ -181,7 +181,7 @@ const server = http.createServer((request, response) => {
     assert.deepEqual(await page.evaluate(() => window.__stateCalls[0]), {setId:"SET-CAMPUS",body:{action:"archive",expectedVersion:2}});
 
     await page.locator('[data-model-set-view="models"]').click();
-    await page.locator("#models .add-btn").click();
+    await page.locator("#models .add-btn").filter({ hasText: "Add Product" }).click();
     assert.equal(await page.evaluate(() => !document.getElementById("model-modal").hidden), true, "shared Add Product must keep the existing Model editor in Models view");
     assert.equal(await page.locator('[data-model-table]').isVisible(), true);
     assert.equal(await page.locator('[data-sets-admin-panel]').isVisible(), false);
