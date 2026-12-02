@@ -49,6 +49,32 @@ function safeDeliveryError(error: unknown): string {
     .slice(0, 1000);
 }
 
+function whatsappApiErrorDetails(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as {
+      error?: {
+        code?: number;
+        error_subcode?: number;
+        type?: string;
+        message?: string;
+        error_data?: { details?: string };
+      };
+    };
+    const error = parsed?.error;
+    if (!error || typeof error !== "object") return "";
+    const details = [
+      Number.isInteger(error.code) ? `code ${error.code}` : "",
+      Number.isInteger(error.error_subcode) ? `subcode ${error.error_subcode}` : "",
+      typeof error.type === "string" ? error.type : "",
+      typeof error.message === "string" ? error.message : "",
+      typeof error.error_data?.details === "string" ? error.error_data.details : "",
+    ].filter(Boolean);
+    return details.join("; ").slice(0, 700);
+  } catch {
+    return "";
+  }
+}
+
 function maskRecipient(channel: string, recipient: string): string {
   if (channel === "email") {
     const [local = "", domain = ""] = recipient.split("@");
@@ -592,7 +618,12 @@ export class OutboxService {
     );
 
     if (!response.ok) {
-      throw new DeliveryError(response.status === 429 ? "retryable" : response.status >= 500 ? "unknown" : "terminal", `WhatsApp Cloud API returned ${response.status}`);
+      // Keep Meta's structured error code/message: the HTTP status alone cannot
+      // distinguish a missing Graph object from an invalid template or media asset.
+      const responseBody = await response.text().catch(() => "");
+      const details = whatsappApiErrorDetails(responseBody);
+      const message = `WhatsApp Cloud API returned ${response.status}${details ? `: ${details}` : ""}`;
+      throw new DeliveryError(response.status === 429 ? "retryable" : response.status >= 500 ? "unknown" : "terminal", message);
     }
     const receipt = await response.json() as {messages?: Array<{id?:string}>};
     const providerMessageId=receipt.messages?.[0]?.id;
