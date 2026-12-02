@@ -9,6 +9,9 @@ const assert = require("node:assert/strict"), fs = require("node:fs"), vm = requ
   assert.equal(shouldRun(policy, new Date("2026-11-26T10:05:00Z"), "backup"), true);
   assert.equal(shouldRun(policy, new Date("2026-11-26T05:00:00Z"), "backup"), false);
   assert.equal(shouldRun(policy, new Date("2026-11-26T05:00:00Z"), "backup", true), true);
+  const delayedPolicy = readPolicy('{"revision":1,"schedule":{"enabled":true,"intervalMinutes":30,"quietEnabled":false,"quietStart":"01:00","quietEnd":"12:00"}}');
+  assert.equal(shouldRun(delayedPolicy, new Date("2026-11-26T10:37:00Z")), true, "7-minute GitHub runner delay");
+  assert.equal(shouldRun(delayedPolicy, new Date("2026-11-26T10:42:00Z")), false, "do not keep accepting later cron ticks");
   assert.throws(() => readPolicy('{"revision":1,"schedule":{"intervalMinutes":1}}'));
   const listeners = new Map();
   // Execute the real clock guard separately from the page's unrelated media machinery.

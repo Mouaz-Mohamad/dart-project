@@ -24,7 +24,13 @@ export function shouldRun(policy, now = new Date(), mode = "outbox", manual = fa
     ? local >= s.quietStart && local < s.quietEnd : local >= s.quietStart || local < s.quietEnd);
   if (quiet) return false;
   if (mode === "backup") return true;
-  return s.enabled && Math.floor(now.getTime() / 300000) * 5 % s.intervalMinutes === 0;
+  if (!s.enabled) return false;
+  // GitHub scheduled workflows can start several minutes after their cron tick.
+  // Accept the first bounded grace window after an interval boundary instead
+  // of requiring the runner's wall clock to land on the exact boundary.
+  const minuteInInterval = Math.floor(now.getTime() / 60000) % s.intervalMinutes;
+  const startupGraceMinutes = Math.min(10, Math.max(1, Math.floor(s.intervalMinutes / 3)));
+  return minuteInInterval < startupGraceMinutes;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
