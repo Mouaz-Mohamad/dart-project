@@ -10,30 +10,35 @@ const assert=require('node:assert/strict');
   assert.deepEqual(assessReleaseRuns([...passing,run('CI',{id:2,status:'queued',conclusion:null})],sha,'storefront'),['CI']);
   assert.deepEqual(assessReleaseRuns(passing.map(r=>({...r,head_sha:'b'.repeat(40)})),sha,'storefront'),['CI','Production checks','Frontend CI']);
   assert.deepEqual(assessReleaseRuns([...passing,run('Encrypted database backup',{conclusion:'failure'})],sha,'storefront'),[]);
-  const env={VERCEL:'1',VERCEL_ENV:'production',VERCEL_GIT_COMMIT_SHA:sha,VERCEL_GIT_COMMIT_REF:'main'};
+  const env={VERCEL:'1',VERCEL_ENV:'production',VERCEL_GIT_COMMIT_SHA:sha,VERCEL_GIT_COMMIT_REF:'main',DART_GITHUB_RELEASE_TOKEN:'synthetic-test-token'};
   let calls=0,waits=0;
   await verifyReleaseCI('storefront',{env,log(){},wait:async()=>{waits++;},fetchImpl:async(url,options)=>{
-    assert(url.includes('head_sha='+sha));assert.equal(options.cache,'no-store');assert(!options.headers.Authorization);
+    assert(url.includes('head_sha='+sha));assert.equal(options.cache,'no-store');assert.equal(options.headers.Authorization,'Bearer synthetic-test-token');
     return{ok:true,json:async()=>({workflow_runs:++calls===1?passing.slice(0,2):passing})};
   }});
   assert.equal(calls,2);assert.equal(waits,1);
   await assert.rejects(verifyReleaseCI('api',{env:{...env,VERCEL_GIT_COMMIT_SHA:''},log(){}}),/metadata/);
+  let forbiddenCalls=0;
+  await assert.rejects(verifyReleaseCI('api',{
+    env,log(){},fetchImpl:async(_url,options)=>{
+      assert.equal(options.headers.Authorization,'Bearer synthetic-test-token');
+      forbiddenCalls++; return {ok:false,status:403};
+    },
+  }),/HTTP 403/);
+  assert.equal(forbiddenCalls,1,'HTTP 403 must fail fast rather than consume the full release window');
   let clock=0, retries=0;
   await verifyReleaseCI('api',{
-    env:{...env,DART_GITHUB_RELEASE_TOKEN:'synthetic-test-token'},
-    now:()=>clock,timeoutMs:180000,log(){},wait:async(ms)=>{clock+=ms;retries++;},
+    env,now:()=>clock,timeoutMs:180000,log(){},wait:async(ms)=>{clock+=ms;retries++;},
     fetchImpl:async(_url,options)=>{
       assert.equal(options.headers.Authorization,'Bearer synthetic-test-token');
-      return ++retries===1 ? {ok:false,status:403} : {ok:true,json:async()=>({workflow_runs:passing})};
+      return ++retries===1 ? {ok:false,status:503} : {ok:true,json:async()=>({workflow_runs:passing})};
     },
   });
-  assert(retries>=2,'Temporary 403 must retry before passing only on real CI evidence');
-  let blockedTime=0;
+  assert(retries>=2,'Transient server errors should retry before passing only on real CI evidence');
   await assert.rejects(verifyReleaseCI('api',{
-    env,log(){},timeoutMs:20000,now:()=>blockedTime,
-    wait:async(ms)=>{blockedTime+=ms;},
-    fetchImpl:async()=>({ok:false,status:403}),
-  }),/release window|unavailable/);
+    env,log(){},fetchImpl:async()=>({ok:false,status:403}),
+  }),/HTTP 403/);
+  await assert.rejects(verifyReleaseCI('api',{env:{...env,DART_GITHUB_RELEASE_TOKEN:''},log(){}}),/DART_GITHUB_RELEASE_TOKEN is missing/);
   await assert.rejects(verifyReleaseCI('api',{env,log(){},timeoutMs:0}),/release window/);
   await verifyReleaseCI('storefront',{env:{},log(){},fetchImpl:async()=>{throw Error('Local builds must not call GitHub');}});
   const {equivalentFrontendCheck,unchangedStorefront}=await import('../scripts/verified-frontend-ci.mjs');

@@ -31,6 +31,7 @@ export async function verifyReleaseCI(target, {
   }
   const deadline = now() + timeoutMs;
   const token = typeof env.DART_GITHUB_RELEASE_TOKEN === "string" ? env.DART_GITHUB_RELEASE_TOKEN.trim() : "";
+  if (!token) throw new Error("Release blocked: DART_GITHUB_RELEASE_TOKEN is missing. Add a Vercel Production environment secret with GitHub Actions: read permission.");
   let attempt = 0, frontendEquivalent = false;
   while (now() < deadline) {
     const response = await fetchImpl(`https://api.github.com/repos/Mouaz-Mohamad/dart-project/actions/runs?head_sha=${sha}&per_page=100`, {
@@ -45,7 +46,10 @@ export async function verifyReleaseCI(target, {
     if (!response.ok) {
       // Vercel's shared build IP can be temporarily rate-limited by GitHub.
       // Retry transient API failures, but NEVER promote without verified green CI.
-      if ([403, 429, 502, 503, 504].includes(response.status) && now() < deadline) {
+      if (response.status === 403) {
+        throw new Error("Release blocked: GitHub returned HTTP 403. Check DART_GITHUB_RELEASE_TOKEN validity and its Actions: read permission; required CI was not bypassed.");
+      }
+      if ([429, 502, 503, 504].includes(response.status) && now() < deadline) {
         const retryDelay = Math.min(20_000 + attempt * 10_000, 60_000, Math.max(0, deadline - now()));
         if (retryDelay > 0) {
           attempt++;
@@ -60,7 +64,7 @@ export async function verifyReleaseCI(target, {
     if (!Array.isArray(payload.workflow_runs)) throw new Error("Release blocked: invalid GitHub check status.");
     const hasFrontendRun = payload.workflow_runs.some(run => run.name === "Frontend CI" && run.head_sha === sha && run.event === "push" && run.head_branch === "main");
     if (target === "storefront" && !hasFrontendRun && !frontendEquivalent && attempt > 0) {
-      frontendEquivalent = await equivalentFrontendCheck(sha, fetchImpl);
+      frontendEquivalent = await equivalentFrontendCheck(sha, fetchImpl, token);
       if (frontendEquivalent) log("Frontend CI verified on an ancestor with identical storefront source.");
     }
     const pending = assessReleaseRuns(payload.workflow_runs, sha, target, frontendEquivalent);
