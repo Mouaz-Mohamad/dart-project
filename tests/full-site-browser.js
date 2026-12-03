@@ -549,7 +549,7 @@ const server = http.createServer((request, response) => {
   assert.equal(await dashboard.locator('#finance').evaluate(node => node.classList.contains('active-section')), true, 'income save must return to the visible Finance section');
   assert.equal(await dashboard.locator('[data-finance-tab="incomes"]').evaluate(node => node.classList.contains('active')), true, 'income save must retain the Income tab');
   // Compact dashboard rows must expose the pending income receipt action directly.
-  const receiptAction = dashboard.locator('#dart-finance-content [data-income-receive]:visible').first();
+  const receiptAction = dashboard.locator('#dart-finance-content .dart-record-next:visible').first();
   try {
     await receiptAction.waitFor({ state: 'visible', timeout: 8000 });
   } catch (error) {
