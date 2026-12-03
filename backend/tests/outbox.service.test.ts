@@ -5,7 +5,7 @@ import type { Pool } from "pg";
 import { describe, expect, it, vi } from "vitest";
 import type { AppConfig } from "../src/config/env.js";
 import type { EmailProvider } from "../src/modules/outbox/email-provider.js";
-import { OutboxService } from "../src/modules/outbox/outbox.service.js";
+import { OutboxService, whatsappApiErrorDetails } from "../src/modules/outbox/outbox.service.js";
 
 describe("email outbox challenge safety", () => {
   it("marks a superseded Staff OTP processed without sending it", async () => {
@@ -72,5 +72,25 @@ describe("email outbox challenge safety", () => {
       expect.stringContaining("staff_onboarding_challenges"),
       [challengeId],
     );
+  });
+});
+
+describe("WhatsApp Cloud API diagnostics", () => {
+  it("preserves Meta's structured 404 details without exposing the raw response", () => {
+    expect(whatsappApiErrorDetails(JSON.stringify({
+      error: {
+        message: "Unsupported get request",
+        type: "GraphMethodException",
+        code: 100,
+        error_subcode: 33,
+        error_data: { details: "Object does not exist" },
+      },
+    }))).toBe("code 100; subcode 33; GraphMethodException; Unsupported get request; Object does not exist");
+  });
+
+  it("handles empty or non-JSON provider error bodies", () => {
+    expect(whatsappApiErrorDetails("")).toBe("");
+    expect(whatsappApiErrorDetails("not-json")).toBe("");
+    expect(whatsappApiErrorDetails('{"error":"invalid"}')).toBe("");
   });
 });

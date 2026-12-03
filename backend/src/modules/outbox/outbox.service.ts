@@ -41,6 +41,31 @@ function textParameters(payload: Record<string, unknown>): string[] {
   return [];
 }
 
+export function whatsappApiErrorDetails(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as {
+      error?: {
+        code?: number;
+        error_subcode?: number;
+        type?: string;
+        message?: string;
+        error_data?: { details?: string };
+      };
+    };
+    const error = parsed?.error;
+    if (!error || typeof error !== "object") return "";
+    return [
+      Number.isInteger(error.code) ? `code ${error.code}` : "",
+      Number.isInteger(error.error_subcode) ? `subcode ${error.error_subcode}` : "",
+      typeof error.type === "string" ? error.type : "",
+      typeof error.message === "string" ? error.message : "",
+      typeof error.error_data?.details === "string" ? error.error_data.details : "",
+    ].filter(Boolean).join("; ").slice(0, 700);
+  } catch {
+    return "";
+  }
+}
+
 function safeDeliveryError(error: unknown): string {
   const raw = error instanceof Error ? error.message : "Unknown delivery error";
   return raw
@@ -474,8 +499,11 @@ export class OutboxService {
     }
     if (row.event_type === "CUSTOMER_BIRTHDAY_MESSAGE") {
       const eligible=await this.pool.query<{allowed:boolean}>(`SELECT
-        $3::date=(now() AT TIME ZONE 'Africa/Cairo')::date AND
-        (EXISTS (
+        $3::date BETWEEN (now() AT TIME ZONE 'Africa/Cairo')::date - 1
+          AND (now() AT TIME ZONE 'Africa/Cairo')::date
+        AND EXISTS (SELECT 1 FROM outbox_events queued
+          WHERE queued.id=$4::uuid AND queued.available_at >= now()-interval '36 hours')
+        AND (EXISTS (
           SELECT 1 FROM customers c JOIN users u ON u.id=c.user_id
           JOIN account_phones ph ON ph.user_id=c.user_id AND ph.is_primary AND ph.account_type='customer'
           WHERE c.user_id::text=$1 AND u.status='active' AND u.deleted_at IS NULL
@@ -495,7 +523,7 @@ export class OutboxService {
             AND COALESCE(p.profile->>'isDeleted','false')<>'true'
             AND COALESCE(p.profile->>'isArchived','false')<>'true'
         )) AS allowed`,
-        [row.aggregate_id,String(row.payload.to||""),String(row.payload.birthdayDate||"")]);
+        [row.aggregate_id,String(row.payload.to||""),String(row.payload.birthdayDate||""),row.id]);
       if (!eligible.rows[0]?.allowed) return {suppressed:true};
     }
     if (row.event_type === "CUSTOMER_POST_DELIVERY_REVIEW") {
@@ -592,7 +620,12 @@ export class OutboxService {
     );
 
     if (!response.ok) {
-      throw new DeliveryError(response.status === 429 ? "retryable" : response.status >= 500 ? "unknown" : "terminal", `WhatsApp Cloud API returned ${response.status}`);
+      // Keep Meta's structured error code/message so endpoint, phone-number,
+      // template and media failures can be distinguished from a generic 404.
+      const responseBody = await response.text().catch(() => "");
+      const details = whatsappApiErrorDetails(responseBody);
+      const message = `WhatsApp Cloud API returned ${response.status}${details ? `: ${details}` : ""}`;
+      throw new DeliveryError(response.status === 429 ? "retryable" : response.status >= 500 ? "unknown" : "terminal", message);
     }
     const receipt = await response.json() as {messages?: Array<{id?:string}>};
     const providerMessageId=receipt.messages?.[0]?.id;
