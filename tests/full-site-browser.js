@@ -564,7 +564,7 @@ const server = http.createServer((request, response) => {
   }
   await receiptAction.click();
   await dashboard.locator("#dart-finance-modal.active").waitFor({ state: "visible" });
-  assert.equal(await dashboard.locator("#dart-finance-modal-title").textContent(), "Confirm Income Receipt", "compact income action must open the receipt confirmation form");
+  assert.equal(await dashboard.locator("#dart-finance-modal-title").textContent(), "تأكيد استلام الوارد", "compact income action must open the receipt confirmation form");
   await dashboard.locator("#dart-finance-modal-close").click();
   await dashboard.waitForFunction(() => !document.getElementById("dart-finance-modal").classList.contains("active"));
   assert.equal(incomeRequests.length, 1, 'one submission creates one pending entry');
