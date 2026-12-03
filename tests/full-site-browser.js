@@ -548,10 +548,7 @@ const server = http.createServer((request, response) => {
   await dashboard.waitForFunction(() => !document.getElementById('dart-finance-modal').classList.contains('active'));
   assert.equal(await dashboard.locator('#finance').evaluate(node => node.classList.contains('active-section')), true, 'income save must return to the visible Finance section');
   assert.equal(await dashboard.locator('[data-finance-tab="incomes"]').evaluate(node => node.classList.contains('active')), true, 'income save must retain the Income tab');
-  // Compact dashboard records move the original row actions into a Details
-  // dialog. Verify the accessible path rather than testing a hidden row child.
-  const incomeDetails = dashboard.locator('#dart-finance-content .dart-record-open').first();
-  if (await incomeDetails.count()) await incomeDetails.click();
+  // Compact dashboard rows must expose the pending income receipt action directly.
   const receiptAction = dashboard.locator('#dart-finance-content [data-income-receive]:visible').first();
   try {
     await receiptAction.waitFor({ state: 'visible', timeout: 8000 });
@@ -565,10 +562,11 @@ const server = http.createServer((request, response) => {
     }));
     throw new Error('Income receipt action missing after confirmed save: ' + JSON.stringify(diagnostic), { cause: error });
   }
-  // Close compact row details before entering the Orders editor; an open modal
-  // intentionally traps outside clicks, so leaving it open would break this smoke.
-  const openReceiptDialog = dashboard.locator('#dart-finance-content dialog.dart-record-dialog[open]');
-  if (await openReceiptDialog.count()) await openReceiptDialog.locator('.dart-record-close').click();
+  await receiptAction.click();
+  await dashboard.locator("#dart-finance-modal.active").waitFor({ state: "visible" });
+  assert.equal(await dashboard.locator("#dart-finance-modal-title").textContent(), "Confirm Income Receipt", "compact income action must open the receipt confirmation form");
+  await dashboard.locator("#dart-finance-modal-close").click();
+  await dashboard.waitForFunction(() => !document.getElementById("dart-finance-modal").classList.contains("active"));
   assert.equal(incomeRequests.length, 1, 'one submission creates one pending entry');
   assert.equal(savedIncome.length, 1);
   assert.deepEqual(incomeRequests[0], {
