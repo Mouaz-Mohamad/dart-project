@@ -159,7 +159,7 @@ describe("durable WhatsApp automations and receipts", () => {
     expect(sent.template.name).toBe("share_your_experience_2");
     expect(sent.template.components).toBeUndefined();
   });
-  it("matches approved birthday template with a required JPEG image header and no body variables",async()=>{
+  it("matches approved fixed-text birthday template without header or body parameters",async()=>{
     const today=(await store.pool.query("SELECT (now() AT TIME ZONE 'Africa/Cairo')::date::text AS today")).rows[0]!.today as string;
     const buyer=await customer(`2000-${today.slice(5)}`);
     const birthday=new BirthdayMessagingService(store.pool,"birthday");
@@ -170,9 +170,7 @@ describe("durable WhatsApp automations and receipts", () => {
     expect((await sender().processBatch(1,key)).published).toBe(1);
     const sent=JSON.parse(String((fetch.mock.calls[0]?.[1] as RequestInit)?.body));
     expect(sent.template.name).toBe("birthday");
-    expect(sent.template.components).toEqual([{
-      type:"header",parameters:[{type:"image",image:{link:"https://www.dartofficial.com/Photos/dart-birthday-reward.jpg"}}],
-    }]);
+    expect(sent.template.components).toBeUndefined();
   });
   it("queues a manual guest order one hour after delivery, without profile preferences",async()=>{
     const phone="010"+String(Math.floor(Math.random()*100000000)).padStart(8,"0");

@@ -560,8 +560,8 @@ export class OutboxService {
     if (!languageCode) throw new DeliveryError("terminal", "WhatsApp template language is missing");
 
     const parameters = textParameters(payload);
-    // The approved Arabic customer templates use fixed text, not body placeholders.
-    // Birthday also has a required image header. Do not attach legacy text variables.
+    // These approved customer templates contain fixed text only. Do not send
+    // legacy body variables or header components for them.
     const fixedCustomerTemplate = (row.event_type === "CUSTOMER_BIRTHDAY_MESSAGE" && template === "birthday")
       || (row.event_type === "CUSTOMER_POST_DELIVERY_REVIEW" && template === "share_your_experience_2");
     const bodyComponent = !fixedCustomerTemplate && parameters.length
@@ -572,11 +572,9 @@ export class OutboxService {
       : undefined;
     const authenticationOtp = payload.authenticationOtp === true;
     const otp = parameters[0] || "";
-    const birthdayImageHeader = row.event_type === "CUSTOMER_BIRTHDAY_MESSAGE" && template === "birthday"
-      ? [{ type: "header", parameters: [{ type: "image", image: { link: "https://www.dartofficial.com/Photos/dart-birthday-reward.jpg" } }] }]
-      : undefined;
-    const components = birthdayImageHeader
-      ? birthdayImageHeader
+    const birthdayFixedTemplate = row.event_type === "CUSTOMER_BIRTHDAY_MESSAGE" && template === "birthday";
+    const components = birthdayFixedTemplate
+      ? undefined
       : row.event_type === "ORDER_WHATSAPP_CONFIRMATION"
       ? [bodyComponent!, ...["confirm","cancel"].map((action,index) => ({type:"button",sub_type:"quick_reply",index:String(index),
           parameters:[{type:"payload",payload:`${action}:${payload.confirmationId}`}]}))]
