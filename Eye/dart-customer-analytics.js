@@ -60,12 +60,18 @@
     if (!grid) return;
     const range = selectedRange();
     const customers = currentCustomers();
-    const orders = currentOrders().filter((order) => dateInRange(order.createdAt || order.date, range));
-    const delivered = orders.filter((order) => order.status === "Delivered");
-    const revenue = delivered.reduce((sum, order) => {
-      const net = typeof dartOrderNet === "function" ? dartOrderNet(order) : Number(order.totalPrice) || 0;
-      return sum + Math.max(0, net - (Number(order.amountRefunded) || 0));
-    }, 0);
+    const delivered = currentOrders().filter((order) =>
+      order.status === "Delivered" && dateInRange(order.deliveredAt || order.createdAt || order.date, range)
+    );
+    const revenue = Number.isFinite(Number(report?.summary?.actualPaid))
+      ? Math.max(0, Number(report.summary.actualPaid))
+      : delivered.reduce((sum, order) => {
+          const paidValue = order.amountPaid ?? (Number.isFinite(Number(order.amountPaidMinor))
+            ? Number(order.amountPaidMinor) / 100
+            : order.finalAmount ?? order.totalPrice);
+          const paid = Number(paidValue) || 0;
+          return sum + Math.max(0, paid - (Number(order.amountRefunded) || 0));
+        }, 0);
     const purchasesByClient = new Map();
     delivered.forEach((order) => {
       const key = String(order.clientId || "");
@@ -78,13 +84,14 @@
     grid.innerHTML = [
       metricCard("Total Customers", number(customers.length), "Active customer records", "fa-solid fa-users"),
       metricCard("Unique Visitors", number(summary.uniqueVisitors), "Distinct browsers/accounts in period", "fa-solid fa-user-group"),
-      metricCard("Active Customers", number(activeCustomers), "Known customers in the 250-row detail window", "fa-solid fa-user-check"),
+      metricCard("Active Customers", number(activeCustomers), "All linked customers with recorded activity", "fa-solid fa-user-check"),
       metricCard("Total Visits", number(summary.visits), "Recorded website sessions", "fa-solid fa-eye"),
       metricCard("Total Sales", money(revenue), "Delivered orders after refunds", "fa-solid fa-sack-dollar"),
-      metricCard("Orders", number(orders.length), "All orders created in period", "fa-solid fa-bag-shopping"),
+      metricCard("Delivered Orders", number(summary.completedOrders), "Website orders successfully delivered in period", "fa-solid fa-bag-shopping"),
       metricCard("Cart Visitors", number(summary.addToCartVisitors), "Distinct visitors who added to cart", "fa-solid fa-cart-shopping"),
       metricCard("Cart Add Events", number(summary.addToCartEvents), "Verified successful cart additions", "fa-solid fa-cart-plus"),
       metricCard("Items Added", number(summary.itemsAdded), "Total quantity reserved in carts", "fa-solid fa-boxes-stacked"),
+      metricCard("Delivered Pieces", number(summary.orderedPieces), "Sold inventory pieces in delivered orders", "fa-solid fa-box"),
       metricCard("Conversion Rate", Number(summary.conversionRate || 0).toFixed(1) + "%", "Website orders ÷ unique visitors", "fa-solid fa-chart-line"),
       metricCard("New Customers", number(newCustomers), "Customer records created in period", "fa-solid fa-user-plus"),
       metricCard("Repeat Buyers", number(repeatCustomers), "Customers with 2+ delivered orders", "fa-solid fa-repeat"),
@@ -94,7 +101,7 @@
       status.textContent = lastError
         ? "Website activity could not be loaded: " + lastError
         : report
-          ? "Period: " + range.start + " → " + range.end + ". Customer matching uses the exact client code returned by the server. Guest visits remain separate; customer-level details are capped at 250 visitors."
+          ? "Period: " + range.start + " → " + range.end + ". Customer matching uses exact account identity and client code. All linked customers are included; guest detail rows are limited to the top 250."
           : "Loading website activity…";
       status.dataset.state = lastError ? "error" : report ? "ready" : "loading";
     }
@@ -114,9 +121,16 @@
         current.addToCartEvents += visitor.addToCartEvents || 0;
         current.itemsAdded += visitor.itemsAdded || 0;
         current.completedOrders += visitor.completedOrders || 0;
-        current.pageViews = Object.assign({}, current.pageViews || {}, visitor.pageViews || {});
-        current.interactions = Object.assign({}, current.interactions || {}, visitor.interactions || {});
-        current.productViews = [...(current.productViews || []), ...(visitor.productViews || [])];
+        current.pageViews = mergeCountMaps(current.pageViews, visitor.pageViews);
+        current.interactions = mergeCountMaps(current.interactions, visitor.interactions);
+        const productTotals = new Map();
+        [...(current.productViews || []), ...(visitor.productViews || [])].forEach((item) => {
+          const modelId = String(item.modelId || "Unknown model");
+          productTotals.set(modelId, (productTotals.get(modelId) || 0) + Number(item.views || 0));
+        });
+        current.productViews = [...productTotals.entries()]
+          .map(([modelId, views]) => ({ modelId, views }))
+          .sort((a, b) => b.views - a.views);
         current.cartAdds = [...(current.cartAdds || []), ...(visitor.cartAdds || [])].sort((a,b) => new Date(b.occurredAt || 0) - new Date(a.occurredAt || 0)).slice(0,50);
         current.firstVisit = !current.firstVisit ? visitor.firstVisit : !visitor.firstVisit ? current.firstVisit : (current.firstVisit < visitor.firstVisit ? current.firstVisit : visitor.firstVisit);
         current.lastVisit = !current.lastVisit ? visitor.lastVisit : !visitor.lastVisit ? current.lastVisit : (current.lastVisit > visitor.lastVisit ? current.lastVisit : visitor.lastVisit);
@@ -138,10 +152,10 @@
         const detail = document.createElement("details");
         detail.className = "dart-customer-activity-details";
         const summary = document.createElement("summary");
-        summary.textContent = number(activity.visits) + " visits · " + number(activity.addToCartEvents) + " cart adds · " + number(activity.itemsAdded) + " items";
+        summary.textContent = number(activity.visits) + " visits · " + number(activity.addToCartEvents) + " cart adds · " + number(activity.itemsAdded) + " items · " + number(activity.completedOrders) + " delivered orders";
         const content = document.createElement("div");
         content.className = "dart-customer-activity-content";
-        const pageList = pages.length ? pages.map(([path,count]) => '<li><b>' + escapeHtml(path) + '</b><span>' + number(count) + '</span></li>').join("") : "<li>No page views recorded</li>";
+        const pageList = pages.length ? pages.map(([path,count]) => '<li><b>' + escapeHtml(pageLabel(path)) + ' <small>' + escapeHtml(path) + '</small></b><span>' + number(count) + '</span></li>').join("") : "<li>No page views recorded</li>";
         const productList = (activity.productViews || []).map((item) => "<li><b>" + escapeHtml(item.modelId || "Unknown model") + "</b><span>" + number(item.views) + " views</span></li>").join("") || "<li>No product detail views recorded</li>";
         const cartList = (activity.cartAdds || []).map((item) => "<li><b>" + escapeHtml([item.modelId, item.color, item.size].filter(Boolean).join(" · ")) + "</b><span>× " + number(item.quantity) + " · " + escapeHtml(formatDate(item.occurredAt)) + "</span></li>").join("") || "<li>No cart additions recorded</li>";
         const interactionList = [
@@ -149,7 +163,7 @@
           ["Size chart opens", interactions.size_chart_open || 0],
           ["Review interactions", interactions.review_card_click || 0]
         ].map(([label,count]) => "<li><b>" + label + "</b><span>" + number(count) + "</span></li>").join("");
-        content.innerHTML = '<p>First visit: ' + escapeHtml(formatDate(activity.firstVisit)) + ' · Last visit: ' + escapeHtml(formatDate(activity.lastVisit)) + '</p><p>Website orders: ' + number(activity.completedOrders) + '</p><h4>Pages visited</h4><ul>' + pageList + '</ul><h4>Products opened</h4><ul>' + productList + '</ul><h4>Cart additions (latest 50)</h4><ul>' + cartList + '</ul><h4>Interactions</h4><ul>' + interactionList + '</ul>';
+        content.innerHTML = '<p>Account type: Registered customer</p><p>First visit: ' + escapeHtml(formatDate(activity.firstVisit)) + ' · Last visit: ' + escapeHtml(formatDate(activity.lastVisit)) + '</p><p>Delivered website orders: ' + number(activity.completedOrders) + '</p><h4>Pages visited</h4><ul>' + pageList + '</ul><h4>Products opened</h4><ul>' + productList + '</ul><h4>Cart additions (latest 50)</h4><ul>' + cartList + '</ul><h4>Interactions</h4><ul>' + interactionList + '</ul>';
         detail.append(summary, content);
         cell.append(detail);
       }
@@ -157,6 +171,35 @@
     });
     const header = document.getElementById("customers-activity-header");
     if (header) header.hidden = false;
+  }
+
+  function mergeCountMaps(first = {}, second = {}) {
+    const merged = { ...(first || {}) };
+    Object.entries(second || {}).forEach(([key, value]) => {
+      merged[key] = Number(merged[key] || 0) + Number(value || 0);
+    });
+    return merged;
+  }
+
+  function pageLabel(path) {
+    let normalized = String(path || "/").toLowerCase();
+    try { normalized = decodeURIComponent(normalized); } catch {}
+    while (normalized.length > 1 && normalized.endsWith("/")) normalized = normalized.slice(0, -1);
+    const labels = {
+      "/": "Homepage",
+      "/index.html": "Homepage",
+      "/products": "Products",
+      "/products.html": "Products",
+      "/cart-checkout.html": "Cart",
+      "/about.html": "About",
+      "/contact us.html": "Contact Us",
+      "/track.html": "Track Your Order",
+      "/form-return.html": "Returns & Exchanges",
+      "/search-serial.html": "Track Your Item",
+      "/profile.html": "My Account",
+      "/policies.html": "Sales & Purchase Policy",
+    };
+    return labels[normalized] || normalized;
   }
 
   function escapeHtml(value) {

@@ -42,6 +42,7 @@ interface OrderTotalsRow {
   order_visitors: string;
   orders: string;
   ordered_pieces: string;
+  actual_paid_minor: string;
 }
 
 interface VisitorRow {
@@ -315,8 +316,8 @@ export class TrafficAnalyticsService {
     if (end < launchDate) return {
       start, end, group, launchDate,
       summary: { uniqueVisitors: 0, visits: 0, addToCartVisitors: 0, addToCartEvents: 0,
-        itemsAdded: 0, completedOrders: 0, ordersPlaced: 0, orderedPieces: 0, addToCartRate: 0, conversionRate: 0 },
-      series: [], visitors: [], detailsLimit: 250,
+        itemsAdded: 0, completedOrders: 0, ordersPlaced: 0, orderedPieces: 0, actualPaid: 0, addToCartRate: 0, conversionRate: 0 },
+      series: [], visitors: [], detailsLimit: 250, guestDetailsLimit: 250,
     };
     // The approved fresh reporting period starts at midnight Cairo on Nov 30.
     // Historical events, browser identities and financial records are retained.
@@ -328,8 +329,8 @@ export class TrafficAnalyticsService {
       const params = [start, end];
       const eventPeriodWhere = `event.occurred_at >= ($1::date::timestamp AT TIME ZONE 'Africa/Cairo')
         AND event.occurred_at < (($2::date + 1)::timestamp AT TIME ZONE 'Africa/Cairo')`;
-      const orderPeriodWhere = `orders.created_at >= ($1::date::timestamp AT TIME ZONE 'Africa/Cairo')
-        AND orders.created_at < (($2::date + 1)::timestamp AT TIME ZONE 'Africa/Cairo')`;
+      const orderPeriodWhere = `COALESCE(orders.delivered_at, orders.created_at) >= ($1::date::timestamp AT TIME ZONE 'Africa/Cairo')
+        AND COALESCE(orders.delivered_at, orders.created_at) < (($2::date + 1)::timestamp AT TIME ZONE 'Africa/Cairo')`;
 
       const totalsResult = await client.query<TotalsRow>(
         `SELECT
@@ -344,15 +345,31 @@ export class TrafficAnalyticsService {
       );
 
       const orderTotalsResult = await client.query<OrderTotalsRow>(
-        `SELECT
-           count(DISTINCT orders.customer_user_id)::text AS order_visitors,
-           count(DISTINCT orders.id)::text AS orders,
-           count(order_items.id)::text AS ordered_pieces
-         FROM orders
-         LEFT JOIN order_items ON order_items.order_id=orders.id
-         WHERE NOT orders.is_deleted
-           AND orders.order_source='Website'
-           AND ${orderPeriodWhere}`,
+        `WITH delivered_orders AS (
+           SELECT orders.id, orders.customer_user_id,
+             GREATEST(orders.amount_paid_minor - orders.amount_refunded_minor, 0)::bigint AS actual_paid_minor
+           FROM orders
+           WHERE NOT orders.is_deleted
+             AND orders.status='Delivered'
+             AND orders.order_source='Website'
+             AND ${orderPeriodWhere}
+         ), delivered_pieces AS (
+           SELECT order_items.order_id, count(*)::bigint AS pieces
+           FROM order_items
+           JOIN delivered_orders ON delivered_orders.id=order_items.order_id
+           JOIN inventory_items ON inventory_items.id=order_items.inventory_item_id
+           WHERE lower(inventory_items.status)='sold'
+             AND NOT inventory_items.is_deleted
+             AND NOT inventory_items.is_archived
+           GROUP BY order_items.order_id
+         )
+         SELECT
+           count(DISTINCT delivered_orders.customer_user_id)::text AS order_visitors,
+           count(*)::text AS orders,
+           COALESCE(sum(delivered_pieces.pieces),0)::text AS ordered_pieces,
+           COALESCE(sum(delivered_orders.actual_paid_minor),0)::text AS actual_paid_minor
+         FROM delivered_orders
+         LEFT JOIN delivered_pieces ON delivered_pieces.order_id=delivered_orders.id`,
         params,
       );
 
@@ -370,12 +387,18 @@ export class TrafficAnalyticsService {
              WHERE ${eventPeriodWhere}
              GROUP BY 1
            ), order_stats AS (
-             SELECT EXTRACT(HOUR FROM orders.created_at AT TIME ZONE 'Africa/Cairo')::int::text AS bucket_key,
+             SELECT EXTRACT(HOUR FROM COALESCE(orders.delivered_at, orders.created_at) AT TIME ZONE 'Africa/Cairo')::int::text AS bucket_key,
                count(DISTINCT orders.id)::text AS orders,
-               count(order_items.id)::text AS ordered_pieces
+               count(DISTINCT order_items.id) FILTER (
+                 WHERE lower(inventory_items.status)='sold'
+                   AND NOT inventory_items.is_deleted
+                   AND NOT inventory_items.is_archived
+               )::text AS ordered_pieces
              FROM orders
              LEFT JOIN order_items ON order_items.order_id=orders.id
+             LEFT JOIN inventory_items ON inventory_items.id=order_items.inventory_item_id
              WHERE NOT orders.is_deleted
+               AND orders.status='Delivered'
                AND orders.order_source='Website'
                AND ${orderPeriodWhere}
              GROUP BY 1
@@ -396,7 +419,7 @@ export class TrafficAnalyticsService {
         groupedRows = groupedResult.rows;
       } else {
         const eventBucket = bucketExpression(group, "event.occurred_at");
-        const orderBucket = bucketExpression(group, "orders.created_at");
+        const orderBucket = bucketExpression(group, "COALESCE(orders.delivered_at, orders.created_at)");
         const groupedResult = await client.query<GroupedRow>(
           `WITH event_stats AS (
              SELECT ${eventBucket} AS bucket_key,
@@ -411,10 +434,16 @@ export class TrafficAnalyticsService {
            ), order_stats AS (
              SELECT ${orderBucket} AS bucket_key,
                count(DISTINCT orders.id)::text AS orders,
-               count(order_items.id)::text AS ordered_pieces
+               count(DISTINCT order_items.id) FILTER (
+                 WHERE lower(inventory_items.status)='sold'
+                   AND NOT inventory_items.is_deleted
+                   AND NOT inventory_items.is_archived
+               )::text AS ordered_pieces
              FROM orders
              LEFT JOIN order_items ON order_items.order_id=orders.id
+             LEFT JOIN inventory_items ON inventory_items.id=order_items.inventory_item_id
              WHERE NOT orders.is_deleted
+               AND orders.status='Delivered'
                AND orders.order_source='Website'
                AND ${orderPeriodWhere}
              GROUP BY 1
@@ -456,6 +485,7 @@ export class TrafficAnalyticsService {
            FROM orders
            WHERE orders.customer_user_id IS NOT NULL
              AND NOT orders.is_deleted
+             AND orders.status='Delivered'
              AND orders.order_source='Website'
              AND ${orderPeriodWhere}
            GROUP BY orders.customer_user_id
@@ -500,8 +530,15 @@ export class TrafficAnalyticsService {
          JOIN traffic_analytics_visitors visitors ON visitors.visitor_id=stats.visitor_id::uuid
          LEFT JOIN customers ON customers.user_id=stats.customer_user_id::uuid
          LEFT JOIN order_stats ON order_stats.customer_user_id=stats.customer_user_id
-         ORDER BY stats.visits::bigint DESC, stats.add_events::bigint DESC, stats.last_visit DESC NULLS LAST
-         LIMIT 250`,
+         WHERE stats.customer_user_id IS NOT NULL
+            OR stats.identity_key IN (
+              SELECT guest.identity_key
+              FROM visitor_stats guest
+              WHERE guest.customer_user_id IS NULL
+              ORDER BY guest.visits::bigint DESC, guest.add_events::bigint DESC, guest.last_visit DESC NULLS LAST
+              LIMIT 250
+            )
+         ORDER BY stats.visits::bigint DESC, stats.add_events::bigint DESC, stats.last_visit DESC NULLS LAST`,
         params,
       );
 
@@ -509,7 +546,7 @@ export class TrafficAnalyticsService {
       const totals = totalsResult.rows[0] || {
         unique_visitors: "0", visits: "0", add_to_cart_visitors: "0", add_events: "0", items_added: "0",
       };
-      const orderTotals = orderTotalsResult.rows[0] || { order_visitors: "0", orders: "0", ordered_pieces: "0" };
+      const orderTotals = orderTotalsResult.rows[0] || { order_visitors: "0", orders: "0", ordered_pieces: "0", actual_paid_minor: "0" };
       const uniqueVisitors = count(totals.unique_visitors);
       const addToCartVisitors = count(totals.add_to_cart_visitors);
       const orderVisitors = count(orderTotals.order_visitors);
@@ -550,6 +587,7 @@ export class TrafficAnalyticsService {
           completedOrders: count(orderTotals.orders),
           ordersPlaced: count(orderTotals.orders),
           orderedPieces: count(orderTotals.ordered_pieces),
+          actualPaid: count(orderTotals.actual_paid_minor) / 100,
           addToCartRate: percent(addToCartVisitors, uniqueVisitors),
           conversionRate: percent(orderVisitors, uniqueVisitors),
         },
@@ -578,7 +616,8 @@ export class TrafficAnalyticsService {
             occurredAt: item.occurredAt ? new Date(item.occurredAt).toISOString() : null,
           })),
         })),
-        detailsLimit: 250,
+        detailsLimit: visitorsResult.rows.length + 1,
+        guestDetailsLimit: 250,
       };
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
