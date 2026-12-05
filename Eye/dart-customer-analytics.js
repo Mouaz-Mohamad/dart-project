@@ -116,6 +116,8 @@
         current.completedOrders += visitor.completedOrders || 0;
         current.pageViews = Object.assign({}, current.pageViews || {}, visitor.pageViews || {});
         current.interactions = Object.assign({}, current.interactions || {}, visitor.interactions || {});
+        current.productViews = [...(current.productViews || []), ...(visitor.productViews || [])];
+        current.cartAdds = [...(current.cartAdds || []), ...(visitor.cartAdds || [])].sort((a,b) => new Date(b.occurredAt || 0) - new Date(a.occurredAt || 0)).slice(0,50);
         current.firstVisit = !current.firstVisit ? visitor.firstVisit : !visitor.firstVisit ? current.firstVisit : (current.firstVisit < visitor.firstVisit ? current.firstVisit : visitor.firstVisit);
         current.lastVisit = !current.lastVisit ? visitor.lastVisit : !visitor.lastVisit ? current.lastVisit : (current.lastVisit > visitor.lastVisit ? current.lastVisit : visitor.lastVisit);
       }
@@ -140,12 +142,14 @@
         const content = document.createElement("div");
         content.className = "dart-customer-activity-content";
         const pageList = pages.length ? pages.map(([path,count]) => '<li><b>' + escapeHtml(path) + '</b><span>' + number(count) + '</span></li>').join("") : "<li>No page views recorded</li>";
+        const productList = (activity.productViews || []).map((item) => "<li><b>" + escapeHtml(item.modelId || "Unknown model") + "</b><span>" + number(item.views) + " views</span></li>").join("") || "<li>No product detail views recorded</li>";
+        const cartList = (activity.cartAdds || []).map((item) => "<li><b>" + escapeHtml([item.modelId, item.color, item.size].filter(Boolean).join(" · ")) + "</b><span>× " + number(item.quantity) + " · " + escapeHtml(formatDate(item.occurredAt)) + "</span></li>").join("") || "<li>No cart additions recorded</li>";
         const interactionList = [
           ["Product detail views", interactions.product_detail_view || 0],
           ["Size chart opens", interactions.size_chart_open || 0],
           ["Review interactions", interactions.review_card_click || 0]
         ].map(([label,count]) => "<li><b>" + label + "</b><span>" + number(count) + "</span></li>").join("");
-        content.innerHTML = '<p>First visit: ' + escapeHtml(formatDate(activity.firstVisit)) + ' · Last visit: ' + escapeHtml(formatDate(activity.lastVisit)) + '</p><p>Website orders: ' + number(activity.completedOrders) + '</p><h4>Pages visited</h4><ul>' + pageList + '</ul><h4>Interactions</h4><ul>' + interactionList + '</ul>';
+        content.innerHTML = '<p>First visit: ' + escapeHtml(formatDate(activity.firstVisit)) + ' · Last visit: ' + escapeHtml(formatDate(activity.lastVisit)) + '</p><p>Website orders: ' + number(activity.completedOrders) + '</p><h4>Pages visited</h4><ul>' + pageList + '</ul><h4>Products opened</h4><ul>' + productList + '</ul><h4>Cart additions (latest 50)</h4><ul>' + cartList + '</ul><h4>Interactions</h4><ul>' + interactionList + '</ul>';
         detail.append(summary, content);
         cell.append(detail);
       }
