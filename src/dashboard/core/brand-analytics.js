@@ -87,6 +87,11 @@ function renderTopClients() {
       renderTopClients();
     });
   }
+  const sortFilter = document.getElementById("topClientsSortFilter");
+  if (sortFilter && !sortFilter.dataset.dartBound) {
+    sortFilter.dataset.dartBound = "1";
+    sortFilter.addEventListener("change", renderTopClients);
+  }
   const selectedYear = yearFilter?.value || "none";
   const selectedMonth =
     monthFilter?.value === "current"
