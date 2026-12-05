@@ -58,6 +58,8 @@ interface VisitorRow {
   last_visit: Date | null;
   page_views: Record<string, number> | null;
   interactions: Record<string, number> | null;
+  product_views: Array<{ modelId: string; views: number }> | null;
+  cart_adds: Array<{ modelId: string; color: string; size: string; quantity: number; occurredAt: string }> | null;
 }
 
 function count(value: unknown): number {
