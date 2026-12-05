@@ -82,7 +82,7 @@
       metricCard("Total Visits", number(summary.visits), "Recorded website sessions", "fa-solid fa-eye"),
       metricCard("Total Sales", money(revenue), "Delivered orders after refunds", "fa-solid fa-sack-dollar"),
       metricCard("Orders", number(orders.length), "All orders created in period", "fa-solid fa-bag-shopping"),
-      metricCard("Cart Add Events", number(summary.addToCartEvents), "Verified successful cart additions", "fa-solid fa-cart-plus"),
+      metricCard("Cart Visitors", number(summary.addToCartVisitors), "Distinct visitors who added to cart", "fa-solid fa-cart-shopping"),\n      metricCard("Cart Add Events", number(summary.addToCartEvents), "Verified successful cart additions", "fa-solid fa-cart-plus"),
       metricCard("Items Added", number(summary.itemsAdded), "Total quantity reserved in carts", "fa-solid fa-boxes-stacked"),
       metricCard("Conversion Rate", Number(summary.conversionRate || 0).toFixed(1) + "%", "Website orders ÷ unique visitors", "fa-solid fa-chart-line"),
       metricCard("New Customers", number(newCustomers), "Customer records created in period", "fa-solid fa-user-plus"),
@@ -148,7 +148,7 @@
         detail.append(summary, content);
         cell.append(detail);
       }
-      row.append(cell);
+      row.insertBefore(cell, row.children[13] || null);
     });
     const header = document.getElementById("customers-activity-header");
     if (header) header.hidden = false;
