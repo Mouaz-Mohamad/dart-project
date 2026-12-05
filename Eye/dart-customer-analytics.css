@@ -1,0 +1,24 @@
+/* Customer analytics cards and expandable activity */
+#customers .dart-customer-traffic-wrap{margin:18px 0 22px;padding:18px;border:1px solid #eadde2;border-radius:14px;background:#fff}
+#customers .dart-customer-traffic-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-bottom:13px}
+#customers .dart-customer-traffic-heading h3{margin:0;color:#421c2d;font-size:17px;font-weight:800}
+#customers #dart-customer-traffic-status{margin:0;color:#81737b;font-size:11px;line-height:1.6}
+#customers #dart-customer-traffic-status[data-state="error"]{color:#a52d3d}
+#customers .dart-customer-traffic-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#customers .dart-customer-traffic-card{display:flex;align-items:center;gap:12px;min-width:0;padding:13px;border:1px solid #eee5e9;border-radius:11px;background:#fff}
+#customers .dart-customer-traffic-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:10px;background:#f8eff2;color:#842c4b}
+#customers .dart-customer-traffic-card>div{display:grid;gap:3px;min-width:0}
+#customers .dart-customer-traffic-card small{color:#786b73;font-size:10px;font-weight:700}
+#customers .dart-customer-traffic-card strong{color:#3d2530;font-size:clamp(16px,1.8vw,22px);font-weight:850;overflow-wrap:anywhere}
+#customers .dart-customer-traffic-card>div>span{color:#998b92;font-size:9px;line-height:1.4}
+#customers .dart-customer-activity-cell{flex:1 0 240px;min-width:220px;white-space:normal}
+#customers .dart-customer-activity-details{max-width:520px;font-size:11px}
+#customers .dart-customer-activity-details summary{cursor:pointer;color:#792644;font-weight:800;line-height:1.6}
+#customers .dart-customer-activity-content{margin-top:9px;padding:10px;border:1px solid #eee4e8;border-radius:9px;background:#fffafa;color:#594650}
+#customers .dart-customer-activity-content p{margin:0 0 7px;line-height:1.6}
+#customers .dart-customer-activity-content h4{margin:9px 0 4px;color:#792644;font-size:11px}
+#customers .dart-customer-activity-content ul{display:grid;gap:4px;margin:0;padding-inline-start:18px}
+#customers .dart-customer-activity-content li{display:flex;justify-content:space-between;gap:12px}
+#customers .dart-customer-activity-muted{color:#998b92;white-space:normal}
+@media(max-width:900px){#customers .dart-customer-traffic-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){#customers .dart-customer-traffic-wrap{padding:12px}#customers .dart-customer-traffic-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#customers .dart-customer-traffic-card{gap:8px;padding:10px}#customers .dart-customer-traffic-icon{width:32px;height:32px}}

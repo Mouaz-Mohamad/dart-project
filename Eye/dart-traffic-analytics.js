@@ -210,7 +210,42 @@ const analyticsChartTow = ctxTow
   : null;
 
 function trafficRangeTow() {
-  return window.DartFinance?.currentRangeSelection?.() || null;
+  const current = window.DartFinance?.currentRangeSelection?.();
+  if (current?.start && current?.end) return current;
+
+  // The Traffic module can be lazy-loaded immediately after Finance. If the
+  // Finance API is not ready yet, derive the same selected range from controls
+  // instead of silently leaving the visitor table in its initial Loading state.
+  const preset = document.getElementById("brand-period-preset")?.value || "this_month";
+  const startInput = document.getElementById("brand-period-start")?.value || "";
+  const endInput = document.getElementById("brand-period-end")?.value || "";
+  if (preset === "custom") {
+    return startInput && endInput && startInput <= endInput
+      ? { start: startInput, end: endInput }
+      : null;
+  }
+  const today = new Date();
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (preset === "last_7") start.setDate(start.getDate() - 6);
+  else if (preset === "last_30") start.setDate(start.getDate() - 29);
+  else if (preset === "last_month") {
+    start.setDate(1);
+    start.setMonth(start.getMonth() - 1);
+    end.setDate(0);
+  } else if (preset === "this_quarter") {
+    start.setMonth(Math.floor(start.getMonth() / 3) * 3, 1);
+  } else if (preset === "this_year") start.setMonth(0, 1);
+  else if (preset === "last_year") {
+    start.setFullYear(start.getFullYear() - 1, 0, 1);
+    end.setFullYear(end.getFullYear() - 1, 11, 31);
+  } else start.setDate(1);
+  const inputDate = (date) => [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+  return { start: inputDate(start), end: inputDate(end) };
 }
 
 function trafficNumberTow(value) {

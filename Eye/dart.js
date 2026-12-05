@@ -543,6 +543,35 @@ function dartLoadTrafficAnalytics() {
   return dartTrafficAnalyticsLoadPromise;
 }
 
+let dartCustomerTrafficAnalyticsLoadPromise = null;
+function dartLoadCustomerTrafficAnalytics() {
+  if (window.DartCustomerTrafficAnalyticsLoaded) {
+    return Promise.resolve(window.DartCustomerTrafficAnalytics);
+  }
+  if (dartCustomerTrafficAnalyticsLoadPromise) return dartCustomerTrafficAnalyticsLoadPromise;
+  dartCustomerTrafficAnalyticsLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "dart-customer-analytics.js";
+    script.async = true;
+    script.dataset.dartCustomerTrafficAnalytics = "1";
+    script.onload = () => {
+      if (window.DartCustomerTrafficAnalytics) {
+        void window.DartCustomerTrafficAnalytics.refresh(true);
+        resolve(window.DartCustomerTrafficAnalytics);
+      } else {
+        reject(new Error("Customer analytics module did not initialize."));
+      }
+    };
+    script.onerror = () => {
+      dartCustomerTrafficAnalyticsLoadPromise = null;
+      script.remove();
+      reject(new Error("Customer analytics module could not be loaded."));
+    };
+    document.body.appendChild(script);
+  });
+  return dartCustomerTrafficAnalyticsLoadPromise;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   // 1. تحميل البيانات المخزنة سابقاً
   loadAllDataFromStorage();
@@ -576,6 +605,15 @@ document.addEventListener("DOMContentLoaded", () => {
     // حفظ القسم النشط
     localStorage.setItem("dart_active_section", targetId);
     if (targetId === "live-operations") void dartLoadLiveOperations();
+    if (targetId === "customers") {
+      void dartLoadCustomerTrafficAnalytics().catch((error) => {
+        const status = document.getElementById("dart-customer-traffic-status");
+        if (status) {
+          status.textContent = error?.message || "Customer analytics could not be loaded.";
+          status.dataset.state = "error";
+        }
+      });
+    }
     if (targetId === "brand" || targetId === "finance") void dartLoadFinance();
     if (targetId === "brand") void dartLoadTrafficAnalytics();
     dartRefreshAll();
