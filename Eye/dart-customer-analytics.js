@@ -78,7 +78,7 @@
     grid.innerHTML = [
       metricCard("Total Customers", number(customers.length), "Active customer records", "fa-solid fa-users"),
       metricCard("Unique Visitors", number(summary.uniqueVisitors), "Distinct browsers/accounts in period", "fa-solid fa-user-group"),
-      metricCard("Active Customers", number(activeCustomers), "Known customers with recorded visits", "fa-solid fa-user-check"),
+      metricCard("Active Customers", number(activeCustomers), "Known customers in the 250-row detail window", "fa-solid fa-user-check"),
       metricCard("Total Visits", number(summary.visits), "Recorded website sessions", "fa-solid fa-eye"),
       metricCard("Total Sales", money(revenue), "Delivered orders after refunds", "fa-solid fa-sack-dollar"),
       metricCard("Orders", number(orders.length), "All orders created in period", "fa-solid fa-bag-shopping"),
@@ -94,7 +94,7 @@
       status.textContent = lastError
         ? "Website activity could not be loaded: " + lastError
         : report
-          ? "Period: " + range.start + " → " + range.end + ". Customer matching uses the exact client code returned by the server. Guest visits remain separate."
+          ? "Period: " + range.start + " → " + range.end + ". Customer matching uses the exact client code returned by the server. Guest visits remain separate; customer-level details are capped at 250 visitors."
           : "Loading website activity…";
       status.dataset.state = lastError ? "error" : report ? "ready" : "loading";
     }
