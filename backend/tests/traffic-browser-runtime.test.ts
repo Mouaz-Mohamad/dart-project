@@ -6,7 +6,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 
 const platform = readFileSync(new URL("../../Js/dart-platform.js", import.meta.url), "utf8");
-const identitySource = platform.slice(platform.indexOf("  // BEGIN Website analytics identity"), platform.indexOf("  // END Website analytics identity."));
+const identitySource = readFileSync(new URL("../../src/storefront/platform/analytics-identity.js", import.meta.url), "utf8");
 const dashboardSource = readFileSync(new URL("../../src/dashboard/traffic-analytics.js", import.meta.url), "utf8");
 
 function browserIdentity(options: { cookies?: boolean; throwingCookie?: boolean; storage?: boolean; initialCookie?: string } = {}) {
