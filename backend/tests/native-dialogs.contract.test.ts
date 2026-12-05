@@ -29,13 +29,14 @@ describe("Dart custom browser dialogs", () => {
 
   it("loads DartDialog before the storefront and dashboard runtimes", () => {
     const storefront = readFileSync(join(repoRoot, "cart-checkout.html"), "utf8");
-    expect(storefront.indexOf('src="Js/dart-dialog.min.js"')).toBeGreaterThan(-1);
-    expect(storefront.indexOf('src="Js/dart-dialog.min.js"')).toBeLessThan(
-      storefront.indexOf('src="Js/dart-platform.min.js"'),
-    );
+    const storefrontDialogIndex = storefront.indexOf('src="Js/dart-dialog.min.js"');
+    const storefrontRuntimeIndex = storefront.search(/src="Js\/dart-platform\.min\.js(?:\?[^"]*)?"/);
+    expect(storefrontDialogIndex).toBeGreaterThan(-1);
+    expect(storefrontRuntimeIndex).toBeGreaterThan(-1);
+    expect(storefrontDialogIndex).toBeLessThan(storefrontRuntimeIndex);
 
     const dashboard = readFileSync(join(repoRoot, "Eye/Dart Eye.html"), "utf8");
-    const authScriptIndex = dashboard.search(/src="dart-admin-auth\.js(?:\?[^\"]*)?"/);
+    const authScriptIndex = dashboard.search(/dart-admin-auth\.js(?:\?[^"]*)?/);
     expect(authScriptIndex).toBeGreaterThan(-1);
     expect(dashboard.indexOf('src="../Js/dart-dialog.min.js"')).toBeGreaterThan(-1);
     expect(dashboard.indexOf('src="../Js/dart-dialog.min.js"')).toBeLessThan(

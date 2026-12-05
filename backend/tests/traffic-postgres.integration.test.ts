@@ -23,8 +23,15 @@ beforeEach(async () => {
     order_code text, reservation_id text, path text, model_id text, color text, size text, quantity int,
     occurred_at timestamptz DEFAULT '2026-11-30T12:00:00Z'
   );
-  CREATE TABLE orders (id uuid, customer_user_id uuid, created_at timestamptz, is_deleted bool DEFAULT false, order_source text);
-  CREATE TABLE order_items (id uuid, order_id uuid);
+  CREATE TABLE orders (
+    id uuid, customer_user_id uuid, created_at timestamptz, delivered_at timestamptz,
+    status text, amount_paid_minor bigint DEFAULT 0, amount_refunded_minor bigint DEFAULT 0,
+    is_deleted bool DEFAULT false, order_source text
+  );
+  CREATE TABLE order_items (id uuid, order_id uuid, inventory_item_id text);
+  CREATE TABLE inventory_items (
+    id text PRIMARY KEY, status text, is_deleted bool DEFAULT false, is_archived bool DEFAULT false
+  );
   CREATE TABLE customers (user_id uuid, full_name text, client_code text);
   INSERT INTO customers VALUES ('${accountId}', 'Fixture Customer', 'DR-1');
   INSERT INTO traffic_analytics_events (event_key,event_type,visitor_id,session_id,occurred_at) VALUES
@@ -113,9 +120,58 @@ describe("traffic PostgreSQL identity and reporting", () => {
     ]);
   });
 
+  it("reports page and interaction details, all linked customers, delivered paid orders and sold pieces only", async () => {
+    const visitorId = ids[0]!;
+    const sessionId = ids[1]!;
+    await service.recordEvent({ eventType: "visit", visitorId, sessionId }, accountId);
+    await service.recordEvent({ eventType: "page_view", eventId: "10000000-0000-4000-8000-000000000099", visitorId, sessionId, path: "/products" }, accountId);
+    await service.recordEvent({ eventType: "product_detail_view", eventId: "10000000-0000-4000-8000-000000000098", visitorId, sessionId, path: "/products/model-1", modelId: "MODEL-1" }, accountId);
+    await service.recordEvent({ eventType: "size_chart_open", eventId: "10000000-0000-4000-8000-000000000097", visitorId, sessionId, path: "/products/model-1", modelId: "MODEL-1" }, accountId);
+    await service.recordEvent({ eventType: "review_card_click", eventId: "10000000-0000-4000-8000-000000000096", visitorId, sessionId, path: "/" }, accountId);
+
+    const deliveredOrderId = "30000000-0000-4000-8000-000000000001";
+    const cancelledOrderId = "30000000-0000-4000-8000-000000000002";
+    await db.exec(`INSERT INTO orders
+        (id,customer_user_id,created_at,delivered_at,status,amount_paid_minor,amount_refunded_minor,is_deleted,order_source)
+      VALUES
+        ('${deliveredOrderId}','${accountId}','2026-11-30T10:00:00Z','2026-11-30T11:00:00Z','Delivered',15000,5000,false,'Website'),
+        ('${cancelledOrderId}','${accountId}','2026-11-30T10:00:00Z',NULL,'Cancelled',10000,0,false,'Website');
+      INSERT INTO order_items (id,order_id,inventory_item_id) VALUES
+        ('40000000-0000-4000-8000-000000000001','${deliveredOrderId}','SOLD-1'),
+        ('40000000-0000-4000-8000-000000000002','${deliveredOrderId}','SOLD-2'),
+        ('40000000-0000-4000-8000-000000000003','${deliveredOrderId}','RETURNED-1'),
+        ('40000000-0000-4000-8000-000000000004','${cancelledOrderId}','CANCELLED-1');
+      INSERT INTO inventory_items (id,status) VALUES
+        ('SOLD-1','Sold'),('SOLD-2','Sold'),('RETURNED-1','Returned'),('CANCELLED-1','Sold');`);
+
+    const report = await service.report("2026-11-30", "2026-11-30", "daily");
+    expect(report.summary).toMatchObject({
+      completedOrders: 1,
+      ordersPlaced: 1,
+      orderedPieces: 2,
+      actualPaid: 100,
+    });
+    expect(report.series[0]).toMatchObject({ orders: 1, orderedPieces: 2 });
+    expect(report.visitors).toHaveLength(1);
+    expect(report.visitors[0]).toMatchObject({
+      type: "Customer",
+      clientCode: "DR-1",
+      visits: 1,
+      pageViews: { "/products": 1 },
+      interactions: { product_detail_view: 1, size_chart_open: 1, review_card_click: 1 },
+      productViews: [{ modelId: "MODEL-1", views: 1 }],
+      completedOrders: 1,
+    });
+    expect(report.guestDetailsLimit).toBe(250);
+    expect(report.detailsLimit).toBeGreaterThan(report.visitors.length);
+  });
+
   it("starts all traffic and commerce metrics anew, retaining historical events and orders", async () => {
-    await db.exec(`INSERT INTO orders VALUES ('${accountId}','${accountId}','2026-11-29T21:59:59Z',false,'Website');
-      INSERT INTO order_items VALUES ('${accountId}','${accountId}');`);
+    await db.exec(`INSERT INTO orders
+        (id,customer_user_id,created_at,delivered_at,status,amount_paid_minor,amount_refunded_minor,is_deleted,order_source)
+      VALUES ('${accountId}','${accountId}','2026-11-29T21:59:59Z','2026-11-29T21:59:59Z','Delivered',10000,0,false,'Website');
+      INSERT INTO order_items (id,order_id,inventory_item_id) VALUES ('${accountId}','${accountId}','ITEM-1');
+      INSERT INTO inventory_items (id,status) VALUES ('ITEM-1','Sold');`);
     const report = await service.report("2026-11-01", "2026-11-30", "daily");
     expect(report.summary).toMatchObject({ uniqueVisitors: 0, visits: 0, ordersPlaced: 0, orderedPieces: 0, itemsAdded: 0 });
     expect(report.series).toHaveLength(1);

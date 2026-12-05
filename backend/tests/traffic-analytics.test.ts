@@ -64,7 +64,10 @@ describe("traffic analytics", () => {
     expect(routesSource).toContain('["hourly", "daily", "weekly", "monthly", "yearly"]');
     expect(serviceSource).toContain("EXTRACT(HOUR FROM event.occurred_at AT TIME ZONE 'Africa/Cairo')");
     expect(serviceSource).toContain("orders.order_source='Website'");
-    expect(serviceSource).toContain("count(order_items.id)::text AS ordered_pieces");
+    expect(serviceSource).toContain("count(DISTINCT order_items.id) FILTER");
+    expect(serviceSource).toContain("orders.status='Delivered'");
+    expect(serviceSource).toContain("orders.amount_paid_minor - orders.amount_refunded_minor");
+    expect(serviceSource).toContain("lower(inventory_items.status)='sold'");
   });
 
   it("uses PostgreSQL, explicit visitor/session IDs and no IP analytics storage", () => {

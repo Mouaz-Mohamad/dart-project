@@ -89,6 +89,7 @@ const pageScopedFeatureFiles = new Set([
   "Js/dart-set-modal-ui.js",
   "Js/dart-navigation.js",
   "Js/dart-shopping-bar.js",
+  "Js/dart-analytics-events.js",
   "Eye/dart-sets-admin.js",
   "Js/dart-news-runtime.js",
   "Js/dart-news-links.js",
@@ -347,10 +348,14 @@ if (homeHtml.includes('src="Js/dart-ui.js"')) {
 }
 {
   const [sourceFile, generatedFile] = generatedPlatformRuntime;
-  if (!homeHtml.includes(`src="${generatedFile}"`)) {
-    failures.push(`index.html: homepage must load ${generatedFile}`);
+  const escapedGenerated = generatedFile.split('.').join('\\.');
+  const generatedTag = new RegExp('<script\\b[^>]*\\bsrc=["\']/?' + escapedGenerated + '(?:\\?[^"\']*)?["\']', 'i');
+  const escapedSource = sourceFile.split('.').join('\\.');
+  const sourceTag = new RegExp('<script\\b[^>]*\\bsrc=["\']/?' + escapedSource + '(?:\\?[^"\']*)?["\']', 'i');
+  if (!generatedTag.test(homeHtml)) {
+    failures.push(`index.html: homepage must load ${generatedFile} (version query strings are allowed)`);
   }
-  if (homeHtml.includes(`src="${sourceFile}"`)) {
+  if (sourceTag.test(homeHtml)) {
     failures.push(`index.html: homepage must not load ${sourceFile} directly`);
   }
 }
@@ -359,9 +364,10 @@ const homeScriptSources = [...homeHtml.matchAll(/<script\b[^>]*\bsrc=["']([^"']+
   .map((match) => match[1].replace(/^\//, "").replace(/\?.*$/, ""))
   .filter((file, index, list) => list.indexOf(file) === index && fs.existsSync(file));
 const homeInitialJsBytes = homeScriptSources.reduce((sum, file) => sum + fs.statSync(file).size, 0);
-// Rebuilding previously stale Dart Card/stock-notification sources adds under 1 KiB.
-if (homeInitialJsBytes > 228 * 1024) {
-  failures.push(`Homepage direct JavaScript is ${Math.ceil(homeInitialJsBytes / 1024)}KB; budget is 228KB`);
+// The analytics event runtime adds a small, measured first-party capture layer.
+// Keep the homepage payload tightly bounded while allowing this 3 KiB feature.
+if (homeInitialJsBytes > 232 * 1024) {
+  failures.push(`Homepage direct JavaScript is ${Math.ceil(homeInitialJsBytes / 1024)}KB; budget is 232KB`);
 }
 
 const homeCssSources = ["CSS/main.css", "CSS/base.css", "CSS/responsive.css"];
