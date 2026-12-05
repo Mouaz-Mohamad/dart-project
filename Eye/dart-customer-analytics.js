@@ -195,7 +195,7 @@
     }
   }
 
-  window.DartCustomerTrafficAnalytics = { refresh, getReport: () => report };
+  window.DartCustomerTrafficAnalytics = { refresh, getReport: () => report, renderCustomerActivity };
   window.addEventListener("dart:dashboard-section-activated", (event) => {
     if (event.detail?.id === "customers") window.setTimeout(() => void refresh(true), 0);
   });
