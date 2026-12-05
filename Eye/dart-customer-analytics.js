@@ -201,6 +201,7 @@
   }
 
   window.DartCustomerTrafficAnalytics = { refresh, getReport: () => report, renderCustomerActivity };
+  window.DartCustomerTrafficAnalyticsLoaded = true;
   window.addEventListener("dart:dashboard-section-activated", (event) => {
     if (event.detail?.id === "customers") window.setTimeout(() => void refresh(true), 0);
   });
@@ -211,7 +212,11 @@
     renderCards();
     renderCustomerActivity();
   });
-  document.addEventListener("DOMContentLoaded", () => {
-    if (document.getElementById("customers")?.classList.contains("active-section")) void refresh();
-  });
+  const customerRows = document.getElementById("customers-container");
+  if (customerRows && typeof MutationObserver !== "undefined") {
+    const observer = new MutationObserver(() => {
+      if (report) renderCustomerActivity();
+    });
+    observer.observe(customerRows, { childList: true });
+  }
 })();
