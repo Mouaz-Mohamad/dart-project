@@ -89,6 +89,7 @@ const pageScopedFeatureFiles = new Set([
   "Js/dart-navigation.js",
   "Js/dart-shopping-bar.js",
   "Eye/dart-sets-admin.js",
+  "Eye/dart-customer-analytics.js",
   "Js/dart-news-runtime.js",
   "Js/dart-news-links.js",
   "Eye/dart-news-admin.js",
@@ -256,6 +257,7 @@ for (const file of rootHtml) if (/<script[^>]+src=["'][^"']*dart-merchandising\.
   failures.push(`${file}: Product merchandising must remain lazy-loaded`);
 }
 if (customerDetailsBytes > 16 * 1024) failures.push("Lazy customer history exceeds its 16 KiB module budget");
+if (fs.statSync("Eye/dart-customer-analytics.js").size > 16 * 1024) failures.push("Lazy customer analytics exceeds its 16 KiB module budget");
 if (brandDetailsBytes > 11 * 1024) failures.push("Brand drilldowns exceed their 11 KiB module budget");
 if (emailLinkPageBytes > 16 * 1024) failures.push("Email link page modules exceed their independent 16 KiB cap");
 if (!fs.readFileSync("Sign Up modern.html", "utf8").includes('src="Js/dart-email-link.js?v=20261116-owner-review"')) failures.push("Email link UI must stay on auth page");
