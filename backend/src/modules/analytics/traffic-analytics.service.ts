@@ -473,7 +473,27 @@ export class TrafficAnalyticsService {
               WHERE detail.identity_key=stats.identity_key
                 AND detail.event_type IN ('product_detail_view','size_chart_open','review_card_click')
               GROUP BY detail.event_type
-            ) interaction) AS interactions
+            ) interaction) AS interactions,
+           (SELECT jsonb_agg(jsonb_build_object('modelId', product.model_id, 'views', product.total)) FROM (
+              SELECT detail.model_id, count(*)::int AS total
+              FROM period_events detail
+              WHERE detail.identity_key=stats.identity_key
+                AND detail.event_type='product_detail_view'
+                AND detail.model_id IS NOT NULL
+              GROUP BY detail.model_id
+              ORDER BY total DESC, detail.model_id
+            ) product) AS product_views,
+           (SELECT jsonb_agg(jsonb_build_object(
+              'modelId', cart.model_id, 'color', cart.color, 'size', cart.size,
+              'quantity', cart.quantity, 'occurredAt', cart.occurred_at
+            )) FROM (
+              SELECT detail.model_id, detail.color, detail.size, detail.quantity, detail.occurred_at
+              FROM period_events detail
+              WHERE detail.identity_key=stats.identity_key
+                AND detail.event_type='add_to_cart'
+              ORDER BY detail.occurred_at DESC
+              LIMIT 50
+            ) cart) AS cart_adds
          FROM visitor_stats stats
          JOIN traffic_analytics_visitors visitors ON visitors.visitor_id=stats.visitor_id::uuid
          LEFT JOIN customers ON customers.user_id=stats.customer_user_id::uuid
@@ -547,6 +567,14 @@ export class TrafficAnalyticsService {
           lastVisit: row.last_visit?.toISOString() || null,
           pageViews: row.page_views || {},
           interactions: row.interactions || {},
+          productViews: row.product_views || [],
+          cartAdds: (row.cart_adds || []).map((item) => ({
+            modelId: item.modelId,
+            color: item.color,
+            size: item.size,
+            quantity: count(item.quantity),
+            occurredAt: item.occurredAt ? new Date(item.occurredAt).toISOString() : null,
+          })),
         })),
         detailsLimit: 250,
       };
