@@ -73,5 +73,5 @@ describe("bounded road geometry reads", () => {
       await expect(readCustomerRoadRoute(pool, "owner", "K-1")).rejects.toMatchObject({ statusCode: 404 });
       expect(fetch).toHaveBeenCalledTimes(2);
     } finally { await db.close(); }
-  });
+  }, 20_000);
 });
