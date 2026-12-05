@@ -3507,6 +3507,15 @@ document.addEventListener("DOMContentLoaded", () => {
     links.forEach((l) => l.classList.toggle("active", l.dataset.target === id));
     localStorage.setItem("dart_active_section", id);
     if (id === "live-operations") void dartLoadLiveOperations();
+    if (id === "customers") {
+      void dartLoadCustomerTrafficAnalytics().catch((error) => {
+        const status = document.getElementById("dart-customer-traffic-status");
+        if (status) {
+          status.textContent = error?.message || "Customer analytics could not be loaded.";
+          status.dataset.state = "error";
+        }
+      });
+    }
     if (id === "brand" || id === "finance") void dartLoadFinance();
     if (id === "brand") void dartLoadTrafficAnalytics();
     if (sectionsMap[id]) dartRenderSection(id);
