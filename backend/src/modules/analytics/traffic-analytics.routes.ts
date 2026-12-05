@@ -17,7 +17,7 @@ import type { TrafficAnalyticsService } from "./traffic-analytics.service.js";
 
 const eventSchema = z
   .object({
-    eventType: z.enum(["visit", "add_to_cart"]),
+    eventType: z.enum(["visit", "add_to_cart", "page_view", "product_detail_view", "size_chart_open", "review_card_click"]),
     eventId: z.uuid().optional(),
     visitorId: z.uuid(),
     sessionId: z.uuid(),

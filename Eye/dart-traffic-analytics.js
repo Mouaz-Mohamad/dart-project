@@ -244,7 +244,7 @@ function renderTrafficVisitorsTow(visitors = [], detailsLimit = 250) {
   if (!visitors.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = 8;
+    cell.colSpan = 9;
     cell.textContent = "No visitors were recorded in this period.";
     row.appendChild(cell);
     body.appendChild(row);
@@ -262,6 +262,7 @@ function renderTrafficVisitorsTow(visitors = [], detailsLimit = 250) {
       trafficNumberTow(visitor.completedOrders),
       trafficDateTimeTow(visitor.firstVisit),
       trafficDateTimeTow(visitor.lastVisit),
+      [...Object.entries(visitor.pageViews || {}).map(([path, count]) => `${path}: ${trafficNumberTow(count)}`), ...Object.entries(visitor.interactions || {}).map(([event, count]) => `${event}: ${trafficNumberTow(count)}`)].join(" · ") || "No page or product interactions",
     ];
     values.forEach((value) => {
       const cell = document.createElement("td");

@@ -199,6 +199,19 @@
 
   ensureAnalyticsSession();
 
+  // Record each loaded page and meaningful storefront interactions. Analytics is best-effort.
+  void trackAnalyticsEvent("page_view");
+  if (!window.__dartInteractionAnalyticsBound) {
+    window.__dartInteractionAnalyticsBound = true;
+    document.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      if (target.closest(".product-card, [data-product-card]")) void trackAnalyticsEvent("product_detail_view");
+      if (target.closest(".product-size-chart-toggle, .product-size-chart-trigger, .product-size-chart-button, .size-chart-btn, [data-size-chart], [data-open-size-chart]")) void trackAnalyticsEvent("size_chart_open");
+      if (target.closest(".review-card, .reviews-container .review, [data-review-card]")) void trackAnalyticsEvent("review_card_click");
+    }, { passive: true });
+  }
+
   function analyticsCartKey(line) {
     return [line?.id, line?.color, line?.size].map((value) => String(value || "")).join("|");
   }

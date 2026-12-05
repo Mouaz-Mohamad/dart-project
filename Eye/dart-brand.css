@@ -821,3 +821,9 @@
   #brand .cards-one .card-inf-2,
   #brand #dart-analytics-grid .dart-analytics-card{transition:none}
 }
+
+
+/* Top clients: scrolling belongs to the list container, not individual rows. */
+#brand #top-clients-feed{display:flex;flex-direction:column;min-width:0;max-height:300px;overflow-y:auto;overflow-x:auto;overscroll-behavior:contain}
+#brand #top-clients-feed>.bday-item{flex:none;min-width:max-content;overflow:visible}
+#brand .top-client-period-filters select{min-width:112px}

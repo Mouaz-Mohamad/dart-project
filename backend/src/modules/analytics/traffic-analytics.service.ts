@@ -3,7 +3,7 @@
 import type { Pool } from "pg";
 import { AppError } from "../../http/app-error.js";
 
-export type TrafficEventType = "visit" | "add_to_cart";
+export type TrafficEventType = "visit" | "add_to_cart" | "page_view" | "product_detail_view" | "size_chart_open" | "review_card_click";
 export type TrafficGroup = "hourly" | "daily" | "weekly" | "monthly" | "yearly";
 
 export interface TrafficEventInput {
@@ -56,6 +56,8 @@ interface VisitorRow {
   orders: string;
   first_visit: Date | null;
   last_visit: Date | null;
+  page_views: Record<string, number> | null;
+  interactions: Record<string, number> | null;
 }
 
 function count(value: unknown): number {
@@ -257,7 +259,7 @@ export class TrafficAnalyticsService {
 
       const eventKey = input.eventType === "visit"
         ? `visit:${input.visitorId}:${input.sessionId}`
-        : `add:${input.eventId}`;
+        : `${input.eventType}:${input.eventId || [input.visitorId, input.sessionId, input.path || "/"].join(":")}`;
 
       await client.query(
         `INSERT INTO traffic_analytics_events (
@@ -458,7 +460,20 @@ export class TrafficAnalyticsService {
          )
          SELECT stats.visitor_id, visitors.visitor_number::text, stats.customer_user_id, customers.full_name, customers.client_code,
            stats.visits, stats.add_events, stats.items_added, COALESCE(order_stats.orders,'0') AS orders,
-           stats.first_visit, stats.last_visit
+           stats.first_visit, stats.last_visit,
+           (SELECT jsonb_object_agg(page.path, page.total) FROM (
+              SELECT COALESCE(detail.path, '/') AS path, count(*)::int AS total
+              FROM period_events detail
+              WHERE detail.identity_key=stats.identity_key AND detail.event_type='page_view'
+              GROUP BY COALESCE(detail.path, '/')
+            ) page) AS page_views,
+           (SELECT jsonb_object_agg(interaction.event_type, interaction.total) FROM (
+              SELECT detail.event_type, count(*)::int AS total
+              FROM period_events detail
+              WHERE detail.identity_key=stats.identity_key
+                AND detail.event_type IN ('product_detail_view','size_chart_open','review_card_click')
+              GROUP BY detail.event_type
+            ) interaction) AS interactions
          FROM visitor_stats stats
          JOIN traffic_analytics_visitors visitors ON visitors.visitor_id=stats.visitor_id::uuid
          LEFT JOIN customers ON customers.user_id=stats.customer_user_id::uuid
@@ -530,6 +545,8 @@ export class TrafficAnalyticsService {
           completedOrders: count(row.orders),
           firstVisit: row.first_visit?.toISOString() || null,
           lastVisit: row.last_visit?.toISOString() || null,
+          pageViews: row.page_views || {},
+          interactions: row.interactions || {},
         })),
         detailsLimit: 250,
       };

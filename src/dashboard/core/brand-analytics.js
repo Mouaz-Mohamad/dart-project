@@ -113,9 +113,10 @@ function renderTopClients() {
         `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}` !== selectedMonth
       ) continue;
     }
-    const totals = totalsByClient.get(order.clientId) || { delivered: 0, spent: 0 };
+    const totals = totalsByClient.get(order.clientId) || { delivered: 0, spent: 0, pieces: 0 };
     totals.delivered += 1;
     totals.spent += Math.max(0, dartOrderNet(order) - (Number(order.amountRefunded) || 0));
+    totals.pieces += (order.priceSnapshot || []).reduce((sum, line) => sum + Math.max(0, Number(line.qty ?? line.quantity) || 1), 0);
     totalsByClient.set(order.clientId, totals);
   }
 
@@ -123,16 +124,21 @@ function renderTopClients() {
     .filter(dartIsActive)
     .map((c) => ({
       c,
-      s: totalsByClient.get(c.clientId) || { delivered: 0, spent: 0 },
+      s: totalsByClient.get(c.clientId) || { delivered: 0, spent: 0, pieces: 0 },
     }))
     .filter(({ s }) => s.delivered > 0)
-    .sort((a, b) => b.s.delivered - a.s.delivered || b.s.spent - a.s.spent)
+    .sort((a, b) => {
+      const mode = document.getElementById("topClientsSortFilter")?.value || "orders";
+      if (mode === "spent") return b.s.spent - a.s.spent || b.s.delivered - a.s.delivered;
+      if (mode === "pieces") return b.s.pieces - a.s.pieces || b.s.spent - a.s.spent;
+      return b.s.delivered - a.s.delivered || b.s.spent - a.s.spent;
+    })
     .slice(0, 100);
   feed.innerHTML =
     rows
       .map(
         ({ c, s }, i) =>
-          `<div class="bday-item overflow"><span class="bday-num">${i + 1})</span><span class="bday-date w100">${dartEsc(c.birthday || "-")}</span><span class="bday-age w100">${dartEsc(dartClientAgeLabel(c.birthday))}</span><span class="bday-name w150">${dartEsc(c.clientName)}</span><span class="bday-id w100">${dartEsc(c.clientId)}</span><span class="bday-phone w100">${dartEsc(c.phone1)}</span><span class="bday-orders w100">${s.delivered} Order</span><span class="bday-amount w150">${dartMoney(s.spent)}</span><span class="bday-from w100">${dartEsc(c.governorate || c.country || "-")}</span></div>`,
+          `<div class="bday-item overflow"><span class="bday-num">${i + 1})</span><span class="bday-date w100">${dartEsc(c.birthday || "-")}</span><span class="bday-age w100">${dartEsc(dartClientAgeLabel(c.birthday))}</span><span class="bday-name w150">${dartEsc(c.clientName)}</span><span class="bday-id w100">${dartEsc(c.clientId)}</span><span class="bday-phone w100">${dartEsc(c.phone1)}</span><span class="bday-orders w100">${s.delivered} Order</span><span class="bday-pieces w100">${s.pieces} Pieces</span><span class="bday-amount w150">${dartMoney(s.spent)}</span><span class="bday-from w100">${dartEsc(c.governorate || c.country || "-")}</span></div>`,
       )
       .join("") ||
     '<div class="dart-empty-state">No delivered orders in this period</div>';
