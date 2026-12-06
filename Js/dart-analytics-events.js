@@ -21,9 +21,8 @@
     }
   };
 
-  // A page_view is recorded on every actual page load. The separate visit event
-  // remains session-deduplicated by the backend.
-  track("page_view");
+  // The shared platform runtime owns page_view and session visit events.
+  // Keep this file focused on storefront interactions.
 
   // Count product detail views only after the product modal successfully opens.
   // A product-card click that fails to open the modal is not a product view.

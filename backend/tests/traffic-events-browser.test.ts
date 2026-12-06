@@ -36,7 +36,7 @@ describe("storefront analytics events", () => {
       DartStorefront: { open: vi.fn(async (_product: { code: string }) => true) },
     };
     runInNewContext(analyticsEventsSource, { window, document, Element: FixtureElement, Promise });
-    expect(events.map(row => row.eventType)).toEqual(["page_view"]);
+    expect(events).toEqual([]);
 
     await window.DartStorefront.open({ code: "MODEL-1" });
     expect(events.at(-1)).toEqual({
@@ -54,7 +54,7 @@ describe("storefront analytics events", () => {
     listeners.get("click")?.({ target: new FixtureElement({ ".review-card:not(#reviewTemplate)": reviewCard }) });
     expect(events.at(-1)?.eventType).toBe("review_card_click");
 
-    expect(window.DartAnalytics.track).toHaveBeenCalledTimes(4);
+    expect(window.DartAnalytics.track).toHaveBeenCalledTimes(3);
   });
 
   it("loads the analytics event runtime on all ten requested storefront pages", () => {

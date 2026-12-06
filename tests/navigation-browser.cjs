@@ -10,6 +10,7 @@ const root = path.resolve(__dirname, '../public');
 const csp = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../vercel.json'), 'utf8'))
   .headers.flatMap(rule => rule.headers).find(header => header.key.toLowerCase() === 'content-security-policy').value;
 const requests = [];
+const analyticsEvents = [];
 let cartExists = true;
 const snapshots = [];
 let scenarioPhase = 0, resolveScenario, rejectScenario;
@@ -41,6 +42,20 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (url.pathname.startsWith('/api/')) {
+    if (url.pathname === '/api/v1/analytics/events' && req.method === 'POST') {
+      let body = '';
+      req.on('data', (chunk) => { body += chunk; });
+      req.on('end', () => {
+        try {
+          analyticsEvents.push(JSON.parse(body));
+          res.end(JSON.stringify({ accepted: true }));
+        } catch {
+          res.statusCode = 400;
+          res.end('{}');
+        }
+      });
+      return;
+    }
     res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store');
     let payload = {};
     if (url.pathname === '/api/v1/catalog') payload = { version: 1, models: [model], stock: { '["DW-NAV","Black","M"]': 3 } };
@@ -230,7 +245,10 @@ function nativeScenario(origin) {
       }
       assert.equal(back.token, home.token, 'Back restores the original Home document');
       assert.equal(back.restored, true);
-      assert.ok(requests.filter((req) => req.path === '/api/v1/analytics/events').length <= 2, 'restoration and prerendering do not invent visits');
+      const visitEvents = analyticsEvents.filter((event) => event.eventType === 'visit');
+      const pageViewEvents = analyticsEvents.filter((event) => event.eventType === 'page_view');
+      assert.ok(visitEvents.length <= 1, 'BFCache restoration and prerendering do not create another session visit');
+      assert.ok(pageViewEvents.length <= 2, 'only the two actually loaded documents record page views');
     }
     assert.ok(requests.some(req => req.path === '/api/v1/cart/reservation' && req.method === 'GET'), 'legacy guest holds recover by cookie-backed discovery');
     assert.ok(!requests.some(req => req.path === '/api/v1/cart/reservation' && req.method === 'PUT'), 'navigation must not create guest holds');
