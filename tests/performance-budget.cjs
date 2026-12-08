@@ -76,6 +76,7 @@ for (const [source, delivery] of [
 const dashboardFilterModules = new Set(["Eye/dart-dynamic-filters.js"]);
 const customerTrafficFeatureFiles = new Set(["Eye/dart-customer-analytics.js"]);
 const emailLinkPageModules = new Set(["Js/dart-email-link.js", "Eye/dart-email-links.js"]);
+const customerPricingFeatureFiles = new Set(["Js/dart-personal-pricing.js"]);
 const pageScopedFeatureFiles = new Set([
   "Eye/dart-infrastructure.js", // Settings-only; capped separately below.
   "Eye/dart-live-operations.js",
@@ -178,6 +179,7 @@ const maxJsBytes = 260 * 1024;
 let totalJsBytes = 0;
 let dashboardFilterBytes = 0;
 let customerTrafficBytes = 0;
+let customerPricingBytes = 0;
 let emailLinkPageBytes = 0;
 let coreJsBytes = 0;
 let lazyJsBytes = 0;
@@ -198,6 +200,7 @@ for (const file of jsFiles) {
   if (googleNavigationFiles.has(file)) googleNavigationBytes += size;
   else if (dashboardFilterModules.has(file)) dashboardFilterBytes += size;
   else if (customerTrafficFeatureFiles.has(file)) customerTrafficBytes += size;
+  else if (customerPricingFeatureFiles.has(file)) customerPricingBytes += size;
   else if (emailLinkPageModules.has(file)) emailLinkPageBytes += size;
   else if (file === "Js/dart-merchandising.js") merchandisingBytes += size;
   else if (file === "Eye/dart-customer-details.js") customerDetailsBytes += size;
@@ -261,6 +264,7 @@ for (const file of rootHtml) if (/<script[^>]+src=["'][^"']*dart-merchandising\.
 }
 if (customerDetailsBytes > 16 * 1024) failures.push("Lazy customer history exceeds its 16 KiB module budget");
 if (customerTrafficBytes > 16 * 1024) failures.push("Customer traffic analytics exceeds its independent 16 KiB module budget");
+if (customerPricingBytes > 8 * 1024) failures.push("Customer personal pricing exceeds its independent 8 KiB module budget");
 if (brandDetailsBytes > 11 * 1024) failures.push("Brand drilldowns exceed their 11 KiB module budget");
 if (emailLinkPageBytes > 16 * 1024) failures.push("Email link page modules exceed their independent 16 KiB cap");
 if (!fs.readFileSync("Sign Up modern.html", "utf8").includes('src="Js/dart-email-link.js?v=20261116-owner-review"')) failures.push("Email link UI must stay on auth page");
