@@ -62,6 +62,46 @@ describe("Dart rewards/promotions/settings contracts", () => {
     if (result.success) expect(result.data.code).toBe("WINBACK-OCT");
   });
 
+  it("reports percentage campaigns with a zero discount as invalid", () => {
+    const result = promotionCampaignInputSchema.safeParse({
+      name: "Zero discount",
+      code: "ZERO-DISCOUNT",
+      status: "Draft",
+      discountKind: "percent",
+      discountPercent: 0,
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.some((issue) =>
+        issue.path.join(".") === "discountPercent" &&
+        issue.message === "A percentage discount must be positive"
+      )).toBe(true);
+    }
+  });
+
+  it("requires integer gift quantities and smart-bar thresholds", () => {
+    const base = {
+      name: "Integer guard",
+      code: "INTEGER-GUARD",
+      status: "Draft",
+      discountKind: "gift",
+      discountPercent: 0,
+      automatic: true,
+      distinctModels: true,
+      minQuantity: 3,
+      productScope: { mode: "all", values: [] },
+    };
+    expect(promotionCampaignInputSchema.safeParse({
+      ...base,
+      giftQuantity: 1.5,
+    }).success).toBe(false);
+    expect(promotionCampaignInputSchema.safeParse({
+      ...base,
+      giftQuantity: 1,
+      smartBar: { enabled: false, showWithin: 2.5, message: "" },
+    }).success).toBe(false);
+  });
+
   it("rejects invalid campaign dates and empty scoped campaigns", () => {
     expect(promotionCampaignInputSchema.safeParse({
       name: "Broken",
