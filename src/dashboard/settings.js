@@ -412,6 +412,18 @@
     node.dataset.state = error ? "error" : "success";
   }
 
+  function promotionErrorMessage(error) {
+    const details = Array.isArray(error?.details) ? error.details : [];
+    const fields = details.map((detail) => {
+      const field = detail.field || "request";
+      return `${field}: ${detail.message || "Invalid value"}`;
+    });
+    const requestId = error?.requestId ? ` Request ID: ${error.requestId}.` : "";
+    return fields.length
+      ? `${error.message || "Campaign validation failed"} — ${fields.join("؛ ")}.${requestId}`
+      : `${error?.message || "Unable to save campaign."}${requestId}`;
+  }
+
   function resetPromotionForm() {
     $("settings-promotion-form")?.reset();
     $("settings-promotion-id").value = "";
@@ -448,9 +460,9 @@
       discountKind: $("settings-promotion-kind").value,
       discountAmountMinor: Math.round(Math.max(0, number("settings-promotion-amount", 0)) * 100),
       distinctModels: $("settings-promotion-distinct").checked,
-      giftQuantity: number("settings-promotion-gift-quantity", 1),
+      giftQuantity: Math.max(1, Math.min(20, Math.round(number("settings-promotion-gift-quantity", 1)))),
       smartBar: { enabled: $("settings-promotion-bar-enabled")?.checked === true,
-        showWithin: number("settings-promotion-bar-within", 4), message: $("settings-promotion-bar-message")?.value.trim() || "" },
+        showWithin: Math.max(0, Math.min(100, Math.round(number("settings-promotion-bar-within", 4)))), message: $("settings-promotion-bar-message")?.value.trim() || "" },
       marketingText: $("settings-promotion-message").value.trim(),
       ...($("settings-promotion-start").value ? { startsAt: $("settings-promotion-start").value } : {}),
       ...($("settings-promotion-end").value ? { endsAt: $("settings-promotion-end").value } : {}),
@@ -602,6 +614,28 @@
     promotionMessage("Saving campaign…");
     try {
       const promotion = campaignPayloadFromForm();
+      if (promotion.name.length < 2) return promotionMessage("Campaign name must contain at least 2 characters.", true);
+      if (promotion.code.length < 2 || !/^[A-Z0-9_-]+$/.test(promotion.code)) {
+        return promotionMessage("Campaign code must contain at least 2 letters, numbers, underscores, or hyphens.", true);
+      }
+      if (promotion.discountKind === "percent" && promotion.discountPercent <= 0) {
+        return promotionMessage("Enter a percentage greater than 0 for a percentage campaign.", true);
+      }
+      if (promotion.discountKind === "fixed" && (!promotion.distinctModels || promotion.discountAmountMinor <= 0)) {
+        return promotionMessage("A fixed-amount campaign needs a positive saving and the quantity-offer option.", true);
+      }
+      if (promotion.distinctModels && (promotion.minQuantity < 2 || !promotion.automatic)) {
+        return promotionMessage("Quantity offers need at least 2 pieces/models and automatic application.", true);
+      }
+      if (["freeShipping", "gift"].includes(promotion.discountKind) && (!promotion.automatic || promotion.minQuantity < 2)) {
+        return promotionMessage("Shipping and gift offers need automatic application and a minimum of 2 eligible pieces.", true);
+      }
+      if (promotion.discountKind === "gift" && promotion.giftQuantity >= promotion.minQuantity) {
+        return promotionMessage("Gift pieces must be fewer than the qualifying pieces.", true);
+      }
+      if (promotion.smartBar.enabled && !promotion.automatic) {
+        return promotionMessage("The smart shopping bar requires automatic application.", true);
+      }
       if (id) {
         await root.DartAdminApi.request(`/api/v1/admin/promotions/${encodeURIComponent(id)}`, {
           method: "PUT",
@@ -614,7 +648,7 @@
       promotionMessage(id ? "Campaign updated." : "Campaign created.");
       await loadPromotions();
     } catch (error) {
-      promotionMessage(error.message || "Unable to save campaign.", true);
+      promotionMessage(promotionErrorMessage(error), true);
     } finally { button.disabled = false; }
   });
 
