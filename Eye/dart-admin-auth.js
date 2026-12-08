@@ -90,6 +90,13 @@
       const error = new Error(payload?.error?.message || "Request failed");
       error.status = response.status;
       error.code = payload?.error?.code;
+      error.requestId = payload?.error?.requestId || null;
+      error.details = Array.isArray(payload?.error?.details)
+        ? payload.error.details.map((detail) => ({
+            field: String(detail?.field || "request"),
+            message: String(detail?.message || "Invalid value"),
+          }))
+        : [];
       throw error;
     }
     return payload;
