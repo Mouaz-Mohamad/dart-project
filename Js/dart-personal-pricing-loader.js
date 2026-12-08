@@ -1,0 +1,2 @@
+// DART | Lazy customer pricing loader; no customer-only code is fetched for guests.
+(function(root){"use strict";let loading=false;function load(){if(loading||!root.DartPlatform?.currentUser?.())return;loading=true;const script=root.document.createElement("script");script.src="/Js/dart-personal-pricing.js";script.onerror=()=>{loading=false;script.remove()};root.document.head.append(script)}root.addEventListener("dart:customer-session-changed",load);if(root.DartPlatform?.currentUser?.())load();root.addEventListener("dart:critical-ready",load,{once:true})})(window);

@@ -76,7 +76,7 @@ for (const [source, delivery] of [
 const dashboardFilterModules = new Set(["Eye/dart-dynamic-filters.js"]);
 const customerTrafficFeatureFiles = new Set(["Eye/dart-customer-analytics.js"]);
 const emailLinkPageModules = new Set(["Js/dart-email-link.js", "Eye/dart-email-links.js"]);
-const customerPricingFeatureFiles = new Set(["Js/dart-personal-pricing.js"]);
+const customerPricingFeatureFiles = new Set(["Js/dart-personal-pricing.js", "Js/dart-personal-pricing-loader.js"]);
 const pageScopedFeatureFiles = new Set([
   "Eye/dart-infrastructure.js", // Settings-only; capped separately below.
   "Eye/dart-live-operations.js",
