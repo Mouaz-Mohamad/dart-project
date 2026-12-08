@@ -1945,8 +1945,8 @@ export class CommerceService {
               ORDER BY created_at,id LIMIT 1
            ) i ON true
           WHERE m.active AND NOT m.is_archived AND NOT m.is_deleted
-            AND (cardinality($2::text[])=0 OR m.model_id=ANY($2::text[]))
-          ORDER BY m.created_at DESC,m.model_id LIMIT 120`, [customerUserId, modelIds]);
+            AND (cardinality($1::text[])=0 OR m.model_id=ANY($1::text[]))
+          ORDER BY m.created_at DESC,m.model_id LIMIT 120`, [modelIds]);
       const customer = (await client.query<{ client_code: string; birthday: string | null }>(
         "SELECT client_code,birthday::text FROM customers WHERE user_id=$1 FOR SHARE", [customerUserId],
       )).rows[0];
