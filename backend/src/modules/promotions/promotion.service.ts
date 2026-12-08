@@ -403,6 +403,30 @@ export class PromotionService {
     return result.rows.map(normalizedCampaign).filter((row): row is PromotionCampaignInput & { id: string; version: number } => Boolean(row));
   }
 
+  public async previewProductCampaignsInTransaction(client: PoolClient, customerUserId: string, lines: CartFact[]): Promise<Map<string, { percent: number; code: string }>> {
+    const facts = await this.customerFacts(client, customerUserId);
+    const campaigns = (await this.loadCampaigns(client)).filter(row => row.automatic && row.discountKind === "percent" && row.minQuantity === 1)
+      .sort((a,b) => b.priority-a.priority || b.discountPercent-a.discountPercent);
+    const eligible: Array<PromotionCampaignInput & { id: string; version: number }> = [];
+    for (const campaign of campaigns) {
+      if (!this.campaignActive(campaign) || !this.audienceEligible(campaign, facts) || !evaluateRule(campaign.customerRules, facts)) continue;
+      if (await this.campaignUsageAllowed(client, campaign, customerUserId)) eligible.push(campaign);
+    }
+    const result = new Map<string, { percent: number; code: string }>();
+    for (const line of lines) {
+      if (line.modelDiscountPercent > 0 || line.sellingMinor <= 0) continue;
+      for (const campaign of eligible) {
+        if (campaign.minOrderMinor > line.sellingMinor) continue;
+        const scope = campaign.productScope, allowed = new Set(scope.values.map(value => value.toLowerCase()));
+        const target = scope.mode === "categories" ? line.category : scope.mode === "models" ? line.modelId : scope.mode === "products" ? line.itemCode : "";
+        if (scope.mode !== "all" && !allowed.has(String(target).toLowerCase())) continue;
+        result.set(line.modelId, { percent: Math.min(100, Math.max(0, campaign.discountPercent)), code: campaign.code });
+        break;
+      }
+    }
+    return result;
+  }
+
   public async resolveForCheckout(customerUserId: string, reservationId: string, requestedCode?: string): Promise<{ code: string | null; campaign: Record<string, unknown> | null; discountCode: DiscountCode | null }> {
     const client = await this.pool.connect();
     try {

@@ -248,6 +248,20 @@ export function createCommerceRouter(
   );
 
   router.get(
+    "/me/catalog/pricing-preview",
+    signedIn,
+    requireAccountType("customer"),
+    rateLimit({ store: sharedRateLimitStore(config, "commerce-catalog-pricing"), windowMs: 60_000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false }),
+    async (request, response) => {
+      const raw = z.string().trim().max(12_000).optional().parse(request.query.modelIds) || "";
+      const modelIds = [...new Set(raw.split(",").map(value => value.trim()).filter(Boolean))];
+      if (modelIds.length > 120 || modelIds.some(value => value.length > 120)) throw new AppError(400, "CATALOG_PRICE_PREVIEW_LIMIT", "Request up to 120 product models at a time");
+      response.setHeader("Cache-Control", "no-store");
+      response.status(200).json(await commerce.customerCatalogPricePreview(request.auth!.userId, modelIds));
+    },
+  );
+
+  router.get(
     "/me/cart",
     signedIn,
     requireAccountType("customer"),

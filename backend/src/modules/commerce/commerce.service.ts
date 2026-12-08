@@ -1928,6 +1928,96 @@ export class CommerceService {
     finally { client.release(); }
   }
 
+  // Customer-only, read-only product price previews. Each product is evaluated as one standalone piece.
+  public async customerCatalogPricePreview(customerUserId: string, modelIds: string[] = []) {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`dart:customer-rewards:${customerUserId}`]);
+      const settings = (await client.query<{ data: Record<string, unknown> }>("SELECT data FROM site_settings WHERE id='main' FOR SHARE")).rows[0]?.data || {};
+      const result = await client.query<LockedItem>(
+        `SELECT COALESCE(i.id::text,'preview-'||m.model_id) AS id,COALESCE(i.item_code,'') AS item_code,
+                m.model_id,m.name AS model_name,m.category,COALESCE(i.color,'') AS color,COALESCE(i.size,'') AS size,
+                COALESCE(i.cost_snapshot_minor::text,'0') AS cost_snapshot_minor,m.selling_minor::text,m.discount_percent::text
+           FROM catalog_models m LEFT JOIN LATERAL (
+             SELECT id,item_code,color,size,cost_snapshot_minor FROM inventory_items
+              WHERE model_id=m.model_id AND active AND NOT is_archived AND NOT is_deleted AND lower(status)='in stock'
+              ORDER BY created_at,id LIMIT 1
+           ) i ON true
+          WHERE m.active AND NOT m.is_archived AND NOT m.is_deleted
+            AND (cardinality($2::text[])=0 OR m.model_id=ANY($2::text[]))
+          ORDER BY m.created_at DESC,m.model_id LIMIT 120`, [customerUserId, modelIds]);
+      const customer = (await client.query<{ client_code: string; birthday: string | null }>(
+        "SELECT client_code,birthday::text FROM customers WHERE user_id=$1 FOR SHARE", [customerUserId],
+      )).rows[0];
+      if (!customer) throw new AppError(404, "CUSTOMER_NOT_FOUND", "Customer account not found");
+      const domains = await client.query<{ domain: string }>(
+        "SELECT domain FROM dashboard_domain_state WHERE domain IN ('birthday_rewards','cards','promotions') FOR SHARE");
+      const states = new Map<string, unknown[]>();
+      for (const row of domains.rows) states.set(row.domain,
+        await readRelationalDashboardDomain(client, row.domain as "birthday_rewards" | "cards" | "promotions"));
+      const birthdayRows = states.get("birthday_rewards") || [], cards = states.get("cards") || [];
+      const campaigns = await new PromotionService(this.pool).previewProductCampaignsInTransaction(client, customerUserId,
+        result.rows.map(row => ({ itemCode: row.item_code, modelId: row.model_id, category: row.category || "",
+          sellingMinor: Number(row.selling_minor), modelDiscountPercent: Number(row.discount_percent || 0), isSet: false })));
+      const manualGrant = await activeManualDiscount(client, customerUserId);
+      const birthday = birthdayWindow(customer.birthday);
+      let birthdayPercent = 0;
+      if (birthday) {
+        const rewardId = `BDAY-${customer.client_code}-${birthday.year}`;
+        const reward = birthdayRows.find(row => String((row as Record<string, unknown>).id || "") === rewardId) as Record<string, unknown> | undefined;
+        const usage = await client.query<{ status: string }>(
+          "SELECT status FROM birthday_discount_usage WHERE customer_user_id=$1 AND reward_year=$2", [customerUserId, birthday.year]);
+        const used = usage.rows.some(row => ["Used", "Reserved"].includes(row.status));
+        if (!used && (!reward || String(reward.status || "Active") === "Active"))
+          birthdayPercent = Math.min(100, Math.max(0, Number(reward?.discountPercent ?? settings.birthdayDiscountPercent) || 30));
+      }
+      let cardPercent = 0;
+      if (isDartCardEnabled(settings)) {
+        const held = await client.query<{ card_code: string; pieces: string }>(
+          `SELECT card_code,sum(pieces)::text AS pieces FROM (
+             SELECT card_code,piece_count AS pieces FROM set_loyalty_cart_reservations WHERE customer_user_id=$1 AND expires_at>now()
+             UNION ALL
+             SELECT slu.card_code,slu.piece_count-slu.returned_piece_count FROM set_loyalty_usage slu JOIN orders o ON o.id=slu.order_id
+              WHERE o.customer_user_id=$1 AND slu.status='Reserved' AND NOT EXISTS (
+                SELECT 1 FROM jsonb_array_elements(dart_order_benefits(o.promotion)) benefit
+                 WHERE benefit->>'type'='Dart Card' AND benefit->>'cardId'=slu.card_code
+              )
+           ) claims GROUP BY card_code`, [customerUserId]);
+        const reserved = new Map(held.rows.map(row => [row.card_code, Number(row.pieces)])), now = Date.now();
+        const card = cards.find(raw => {
+          const row = raw as Record<string, unknown>;
+          if (String(row.clientId || "") !== customer.client_code || String(row.status || "") !== "Active" || row.isArchived || row.isDeleted) return false;
+          const limit = Number(row.itemLimit || row.purchasedLimit || 10), used = Number(row.purchasedItems || 0), heldItems = Number(row.reservedItems || 0);
+          const expiry = flexibleDateExpiry(row.expDate);
+          return limit-used-heldItems-(reserved.get(String(row.cardId || row.id || "")) || 0)>0 && (!expiry || expiry>=now);
+        }) as Record<string, unknown> | undefined;
+        if (card) cardPercent = Math.min(100, Math.max(0, Number(card.discountPercent ?? settings.dartCardDiscountPercent) || 40));
+      }
+      const prices = result.rows.map(row => {
+        const originalPriceMinor = Math.max(0, Number(row.selling_minor) || 0), modelPercent = Math.min(100, Math.max(0, Number(row.discount_percent) || 0));
+        let discountPercent = 0, discountSource = "None", finalPriceMinor = originalPriceMinor;
+        if (modelPercent > 0) { discountPercent = modelPercent; discountSource = "Model"; }
+        else {
+          const campaign = campaigns.get(row.model_id);
+          if (campaign) { discountPercent = campaign.percent; discountSource = "Campaign"; }
+          else {
+            const manual = allocateManualDiscount(manualGrant, [{ id: row.model_id, baseMinor: originalPriceMinor }]).get(row.model_id);
+            if (manual) { discountPercent = originalPriceMinor ? manual*100/originalPriceMinor : 0; discountSource = "Manual"; finalPriceMinor = originalPriceMinor-manual; }
+            else if (birthdayPercent > 0) { discountPercent = birthdayPercent; discountSource = "Birthday"; }
+            else if (cardPercent > 0) { discountPercent = cardPercent; discountSource = "Dart Card"; }
+          }
+        }
+        if (finalPriceMinor === originalPriceMinor && discountPercent > 0)
+          finalPriceMinor = Math.max(0, Math.round(originalPriceMinor*(1-discountPercent/100)));
+        return { modelId: row.model_id, originalPriceMinor, finalPriceMinor, discountPercent, discountSource };
+      });
+      await client.query("COMMIT");
+      return { currency: "EGP", prices };
+    } catch (error) { await client.query("ROLLBACK").catch(() => undefined); throw error; }
+    finally { client.release(); }
+  }
+
   public async checkout(
     customerUserId: string | null,
     input: CheckoutInput,
