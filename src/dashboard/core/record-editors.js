@@ -15,23 +15,27 @@ function dartNormalizeCustomerPhone(value) {
 }
 
 function dartNormalizeEgyptianMobilePhone(value) {
-  let digits = String(value || "")
-    .replace(/[٠-٩۰-۹]/g, (char) =>
-      String(char.charCodeAt(0) - (char >= "۰" ? 1776 : 1632)),
-    )
-    .replace(/\D/g, "");
-  if (digits.startsWith("00")) digits = digits.slice(2);
-  if (digits.startsWith("20")) digits = digits.slice(2);
-  if (digits.startsWith("0")) digits = digits.slice(1);
-  return /^(10|11|12|15)\d{8}$/.test(digits) ? `+20${digits}` : "";
+  const phone = dartNormalizeCustomerPhone(value);
+  return /^\+20(10|11|12|15)\d{8}$/.test(phone) ? phone : "";
+}
+
+function dartNormalizeEgyptianPhoneInput(input) {
+  const phone = dartNormalizeEgyptianMobilePhone(input.value);
+  if (!phone) {
+    window.DartDialog.alert("رقم الهاتف المصري غير صحيح. أدخل 01xxxxxxxxx أو +201xxxxxxxxx.");
+    input.focus();
+    return "";
+  }
+  input.value = phone;
+  return phone;
 }
 
 function dartBindEgyptianPhoneInput(input) {
   if (!input || input.dataset.dartEgyptPhoneBound) return;
   input.dataset.dartEgyptPhoneBound = "1";
   input.addEventListener("blur", () => {
-    const normalized = dartNormalizeEgyptianMobilePhone(input.value);
-    if (normalized) input.value = normalized;
+    const phone = dartNormalizeEgyptianMobilePhone(input.value);
+    if (phone) input.value = phone;
   });
 }
 
@@ -71,14 +75,8 @@ function setupCustomerModal() {
     });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const phone1Input = document.getElementById("custPhone1");
-    const normalizedPhone1 = dartNormalizeEgyptianMobilePhone(phone1Input.value);
-    if (!normalizedPhone1) {
-      window.DartDialog.alert("رقم الهاتف المصري غير صحيح. أدخل 01xxxxxxxxx أو +201xxxxxxxxx.");
-      phone1Input.focus();
-      return;
-    }
-    phone1Input.value = normalizedPhone1;
+    const normalizedPhone1 = dartNormalizeEgyptianPhoneInput(document.getElementById("custPhone1"));
+    if (!normalizedPhone1) return;
     const phone2Value = document.getElementById("custPhone2").value.trim();
     const id = document.getElementById("modal-customer-edit-id").value,
       p = {

@@ -113,14 +113,8 @@ function setupOrderModal() {
       window.DartDialog.alert("لا يمكن استخدام عميل مشطوب.");
       return;
     }
-    const phone1Input = document.getElementById("phone1");
-    const normalizedPhone1 = dartNormalizeEgyptianMobilePhone(phone1Input.value);
-    if (!normalizedPhone1) {
-      window.DartDialog.alert("رقم الهاتف المصري غير صحيح. أدخل 01xxxxxxxxx أو +201xxxxxxxxx.");
-      phone1Input.focus();
-      return;
-    }
-    phone1Input.value = normalizedPhone1;
+    const normalizedPhone1 = dartNormalizeEgyptianPhoneInput(document.getElementById("phone1"));
+    if (!normalizedPhone1) return;
     const phone2Value = document.getElementById("phone2").value.trim();
     const normalizedPhone2 = phone2Value
       ? dartNormalizeEgyptianMobilePhone(phone2Value) || phone2Value
