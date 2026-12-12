@@ -14,6 +14,27 @@ function dartNormalizeCustomerPhone(value) {
   return digits ? `+${digits}` : "";
 }
 
+function dartNormalizeEgyptianMobilePhone(value) {
+  let digits = String(value || "")
+    .replace(/[٠-٩۰-۹]/g, (char) =>
+      String(char.charCodeAt(0) - (char >= "۰" ? 1776 : 1632)),
+    )
+    .replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.startsWith("20")) digits = digits.slice(2);
+  if (digits.startsWith("0")) digits = digits.slice(1);
+  return /^(10|11|12|15)\d{8}$/.test(digits) ? `+20${digits}` : "";
+}
+
+function dartBindEgyptianPhoneInput(input) {
+  if (!input || input.dataset.dartEgyptPhoneBound) return;
+  input.dataset.dartEgyptPhoneBound = "1";
+  input.addEventListener("blur", () => {
+    const normalized = dartNormalizeEgyptianMobilePhone(input.value);
+    if (normalized) input.value = normalized;
+  });
+}
+
 function dartCustomerConflict(payload, editId = "") {
   const wantedEmail = dartNormalizeCustomerEmail(payload?.email);
   const wantedPhones = [payload?.phone1]
@@ -39,6 +60,7 @@ function setupCustomerModal() {
   if (!form || form.dataset.dartV3) return;
   form.dataset.dartV3 = "1";
   form.dataset.dartV2 = "1";
+  dartBindEgyptianPhoneInput(document.getElementById("custPhone1"));
   document
     .getElementById("openCustomerModalBtn")
     ?.addEventListener("click", () => {
@@ -49,12 +71,21 @@ function setupCustomerModal() {
     });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const phone1Input = document.getElementById("custPhone1");
+    const normalizedPhone1 = dartNormalizeEgyptianMobilePhone(phone1Input.value);
+    if (!normalizedPhone1) {
+      window.DartDialog.alert("رقم الهاتف المصري غير صحيح. أدخل 01xxxxxxxxx أو +201xxxxxxxxx.");
+      phone1Input.focus();
+      return;
+    }
+    phone1Input.value = normalizedPhone1;
+    const phone2Value = document.getElementById("custPhone2").value.trim();
     const id = document.getElementById("modal-customer-edit-id").value,
       p = {
         clientName: document.getElementById("custName").value.trim(),
         birthday: document.getElementById("custBirthday").value || "-",
-        phone1: document.getElementById("custPhone1").value.trim(),
-        phone2: document.getElementById("custPhone2").value.trim() || "-",
+        phone1: normalizedPhone1,
+        phone2: phone2Value ? dartNormalizeEgyptianMobilePhone(phone2Value) || phone2Value : "-",
         email: document.getElementById("custEmail").value.trim(),
         country: document.getElementById("custCountry").value || "Egypt",
         governorate: document.getElementById("custGovernorate").value || "",
