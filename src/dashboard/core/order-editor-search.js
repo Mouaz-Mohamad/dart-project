@@ -5,6 +5,7 @@ function setupOrderModal() {
   if (!form || form.dataset.dartV3) return;
   form.dataset.dartV3 = "1";
   form.dataset.dartV2 = "1";
+  dartBindEgyptianPhoneInput(document.getElementById("phone1"));
   let selected = [];
   const list = document.getElementById("selectedProductsList"),
     codeInput = document.getElementById("productsInputCode");
@@ -112,11 +113,23 @@ function setupOrderModal() {
       window.DartDialog.alert("لا يمكن استخدام عميل مشطوب.");
       return;
     }
+    const phone1Input = document.getElementById("phone1");
+    const normalizedPhone1 = dartNormalizeEgyptianMobilePhone(phone1Input.value);
+    if (!normalizedPhone1) {
+      window.DartDialog.alert("رقم الهاتف المصري غير صحيح. أدخل 01xxxxxxxxx أو +201xxxxxxxxx.");
+      phone1Input.focus();
+      return;
+    }
+    phone1Input.value = normalizedPhone1;
+    const phone2Value = document.getElementById("phone2").value.trim();
+    const normalizedPhone2 = phone2Value
+      ? dartNormalizeEgyptianMobilePhone(phone2Value) || phone2Value
+      : "-";
     const payload = {
       clientId: selectedClientId,
       clientName: document.getElementById("clientName").value,
-      phone1: document.getElementById("phone1").value,
-      phone2: document.getElementById("phone2").value || "-",
+      phone1: normalizedPhone1,
+      phone2: normalizedPhone2,
       email: document.getElementById("email").value || "-",
       paymentMethod:
         document.getElementById("paymentMethod").value || "Cash on Delivery",
